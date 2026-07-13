@@ -924,6 +924,7 @@
   .szczegoly-panel-jakosci {
     position: fixed;
     inset: 0 0 0 auto;
+    z-index: 31;
     grid-column: auto;
     opacity: 0;
     transform: translateX(100%);
