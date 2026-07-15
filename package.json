@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node testy/parserProgramu.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/replikatorDokumentow.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/kartotekaSzablonowDokumentow.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/kopieRobocze.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/repozytoriumDokumentow.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/autosaveProgramowSzkolen.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/modelDokumentu.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/rejestrWspolnychDokumentow.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/workflowStatusowSzczegolow.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/generowanieListObecnosciZeSzczegolow.test.ts",
+    "test": "node testy/parserProgramu.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/replikatorDokumentow.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/kartotekaSzablonowDokumentow.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/kopieRobocze.regresja.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/repozytoriumDokumentow.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/autosaveProgramowSzkolen.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/modelDokumentu.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/rejestrWspolnychDokumentow.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/eksportPdf.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/workflowStatusowSzczegolow.test.ts && node --import ./testy/rejestrujLoaderTs.mjs testy/generowanieListObecnosciZeSzczegolow.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -16,6 +16,8 @@
     "@tiptap/pm": "^3.27.1",
     "@tiptap/react": "^3.27.1",
     "@tiptap/starter-kit": "^3.27.1",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6"
   },
