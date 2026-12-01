@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { pobierzInformacjeOWersji } from './informacjeOWersji.mjs'
 import { sprawdzKonfiguracjeDesktop, sprawdzFrontendDesktop } from './kontrolaTrybuFrontendu.mjs'
 import { opiszPlik } from './dystrybucja.mjs'
+import { sprawdzPlikiWindows, uruchomKontroleAuthenticode, wymagajAuthenticode } from './weryfikujWydanieWindows.mjs'
 
 const katalog = fileURLToPath(new URL('../', import.meta.url))
 export const adresStabilnegoWydania = 'https://github.com/kapi1944/Ultimate_Pomagier/releases/latest/download/latest.json'
@@ -46,6 +47,7 @@ async function buduj() {
   const manifestRust = await readFile(join(katalog, 'src-tauri/Cargo.toml'), 'utf8')
   if (!manifestRust.includes(`version = "${pakiet.version}"`)) throw new Error('Wersja pakietu Rust musi odpowiadać package.json.')
   const podpisane = process.argv.includes('--podpisane')
+  const authenticode = podpisane && wymagajAuthenticode()
   const sprawdzenieTagu = spawnSync('git', ['describe', '--exact-match', '--tags', 'HEAD'], { cwd: katalog, encoding: 'utf8' })
   const stanRepozytorium = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: katalog, encoding: 'utf8' })
   const nadpisanie = przygotujKonfiguracjeWydania(pakiet, konfiguracja, {
@@ -55,6 +57,16 @@ async function buduj() {
     kluczPrywatny: process.env.TAURI_SIGNING_PRIVATE_KEY,
     kanal: informacjeOWersji.kanal,
   })
+  if (authenticode) {
+    const odcisk = uruchomKontroleAuthenticode('Certyfikat')
+    if (!/^[a-f0-9]{40}$/i.test(odcisk)) throw new Error('Nie udało się wybrać certyfikatu dla SignTool.')
+    nadpisanie.bundle.windows = {
+      certificateThumbprint: odcisk,
+      digestAlgorithm: 'sha256',
+      timestampUrl: 'http://ts.ssl.com',
+      tsp: true,
+    }
+  }
   nadpisanie.app = { windows: [{ ...konfiguracja.app.windows[0], title: informacjeOWersji.nazwaProduktu }] }
   const katalogWydania = join(katalog, 'wydanie-desktop')
   const katalogArtefaktow = join(katalogWydania, podpisane ? 'podpisane' : 'testowe')
@@ -69,16 +81,18 @@ async function buduj() {
   const nazwa = nazwaInstalatora(pakiet.version)
   const zrodlo = join(katalog, `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Ultimate Pomagier_${pakiet.version}_x64-setup.exe`)
   if ((await stat(zrodlo)).size === 0) throw new Error('Instalator jest pusty.')
-  await copyFile(zrodlo, join(katalogArtefaktow, nazwa))
-  const suma = createHash('sha256').update(await readFile(zrodlo)).digest('hex')
+  const instalator = join(katalogArtefaktow, nazwa)
+  await copyFile(zrodlo, instalator)
+  if (authenticode) console.log(uruchomKontroleAuthenticode('Pakiet', ['-Sciezka', instalator]))
+  const suma = createHash('sha256').update(await readFile(instalator)).digest('hex')
   await writeFile(join(katalogArtefaktow, `${nazwa}.sha256`), `${suma}  ${nazwa}\n`)
-  await writeFile(join(katalogArtefaktow, 'wersja.json'), JSON.stringify({ ...informacjeOWersji, instalator: nazwa, sha256: suma }, null, 2))
+  const statusAuthenticode = authenticode ? 'zweryfikowany' : 'brak'
+  await writeFile(join(katalogArtefaktow, 'wersja.json'), JSON.stringify({ ...informacjeOWersji, instalator: nazwa, sha256: suma, authenticode: statusAuthenticode }, null, 2))
   if (podpisane) {
-    const podpis = (await readFile(`${zrodlo}.sig`, 'utf8')).trim()
-    if (!podpis) throw new Error('Brak podpisu aktualizacji.')
-    await copyFile(`${zrodlo}.sig`, join(katalogArtefaktow, `${nazwa}.sig`))
+    await copyFile(`${zrodlo}.sig`, `${instalator}.sig`)
+    const podpis = await sprawdzPlikiWindows(instalator, suma, process.env.TAURI_UPDATER_PUBLIC_KEY, pakiet.version)
     const metadanePodpisu = await opiszPlik(`${zrodlo}.sig`, {})
-    const metadaneInstalatora = await opiszPlik(join(katalogArtefaktow, nazwa), {
+    const metadaneInstalatora = await opiszPlik(instalator, {
       platforma: 'windows', architektura: 'x86_64', typ: 'exe', podpis: { rodzaj: 'tauri', sha256: metadanePodpisu.sha256 },
     })
     await writeFile(join(katalogArtefaktow, 'wydanie-windows.json'), JSON.stringify({ wersja: pakiet.version, commit: informacjeOWersji.commit, pliki: [metadaneInstalatora] }, null, 2))

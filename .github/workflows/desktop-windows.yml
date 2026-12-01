@@ -17,13 +17,19 @@ on:
         required: false
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
         required: false
+      ESIGNER_USER:
+        required: false
+      ESIGNER_PASSWORD:
+        required: false
+      ESIGNER_TOTP_SECRET:
+        required: false
   push:
     branches:
       - main
   workflow_dispatch:
     inputs:
       podpisane:
-        description: Podpisane wydanie (wybierz tag vX.Y.Z)
+        description: Wydanie z podpisem aktualizatora Tauri (wybierz tag vX.Y.Z)
         type: boolean
         default: false
       kanal:
@@ -48,6 +54,7 @@ concurrency:
 jobs:
   instalator:
     runs-on: windows-2022
+    environment: ${{ inputs.podpisane && 'podpisywanie-windows' || 'build-testowy-windows' }}
     env:
       POMAGIER_KANAL_AKTUALIZACJI: ${{ inputs.kanal || 'stabilny' }}
       POMAGIER_OPIS_ZMIAN: ${{ inputs.opis_zmian }}
@@ -56,6 +63,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Konfiguracja Node.js
         uses: actions/setup-node@v7
         with:
@@ -90,22 +98,39 @@ jobs:
       - name: Build testowego instalatora (aktualizacje wyłączone)
         if: ${{ !inputs.podpisane }}
         run: npm run desktop:build
-      - name: Build podpisanego instalatora wybranego kanału
+      - name: Przygotowanie certyfikatu SSL.com w magazynie Windows
+        if: ${{ inputs.podpisane && vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' }}
+        shell: pwsh
+        env:
+          ESIGNER_USER: ${{ secrets.ESIGNER_USER }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
+        run: ./skrypty/przygotujESigner.ps1
+      - name: Build wydania z podpisem Tauri i opcjonalną kontrolą Authenticode
         if: ${{ inputs.podpisane }}
         env:
+          WINDOWS_AUTHENTICODE_REQUIRED: ${{ vars.WINDOWS_AUTHENTICODE_REQUIRED }}
+          WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run desktop:release
+      - name: Wyładowanie certyfikatu i usunięcie klucza sesji CKA
+        if: ${{ always() && inputs.podpisane && vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' }}
+        shell: pwsh
+        run: ./skrypty/przygotujESigner.ps1 -Wyczysc
       - name: Weryfikacja plików przed publikacją artefaktu
         id: pliki-windows
         shell: pwsh
         env:
           KATALOG_PLIKOW_WINDOWS: wydanie-desktop/${{ inputs.podpisane && 'podpisane' || 'testowe' }}
           PODPISANE_WYDANIE_WINDOWS: ${{ inputs.podpisane == true }}
+          WINDOWS_AUTHENTICODE_WYMAGANE: ${{ inputs.podpisane && vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' }}
         run: |
           $katalog = $env:KATALOG_PLIKOW_WINDOWS
           $manifest = Get-Content -LiteralPath "$katalog/wersja.json" -Raw | ConvertFrom-Json
+          $oczekiwanyStatus = if ($env:WINDOWS_AUTHENTICODE_WYMAGANE -eq 'true') { 'zweryfikowany' } else { 'brak' }
+          if ($manifest.authenticode -cne $oczekiwanyStatus) { throw 'Niezgodny status Authenticode kompilacji.' }
           $nazwa = $manifest.instalator
           if ($nazwa -cnotmatch '^Ultimate_Pomagier_\d+\.\d+(\.\d+)?_Setup\.exe$') {
             throw 'Manifest wersji nie wskazuje instalatora NSIS.'
@@ -132,7 +157,7 @@ jobs:
       - name: Publikacja artefaktu Windows
         uses: actions/upload-artifact@v7
         with:
-          name: Ultimate-Pomagier-Windows-${{ github.run_number }}
+          name: Ultimate-Pomagier-Windows-${{ inputs.podpisane && vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' && 'Authenticode-Tauri' || (inputs.podpisane && 'Tauri-bez-Authenticode' || 'testowy') }}-${{ github.run_number }}
           path: ${{ steps.pliki-windows.outputs.sciezki }}
           if-no-files-found: error
           retention-days: 30

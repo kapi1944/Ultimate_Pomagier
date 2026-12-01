@@ -10,17 +10,20 @@ const { chromium } = wymagaj(process.env.POMAGIER_PLAYWRIGHT || 'playwright')
 const adres = 'http://127.0.0.1:5193'
 const sciezka = '.desktop-tools/test-aktualizacje.html'
 
-test('panel aktualizacji: oba kanały, podpis, pobranie, zgoda, błędy i zachowanie lokalnych danych', { timeout: 90000 }, async () => {
+test('aktualizacje GitHub chronią dane i weryfikują podpis, a Store pomija GitHub', { timeout: 90000 }, async () => {
   await mkdir('.desktop-tools', { recursive: true })
   await writeFile(sciezka, `<!doctype html><html lang="pl"><meta charset="utf-8"><div id="panel"></div><script type="module">
     import React from 'react';
     import { createRoot } from 'react-dom/client';
     import { mockIPC } from '@tauri-apps/api/mocks';
     import Panel from '/src/aplikacja/desktop/PanelAktualizacji.tsx';
+    import PanelWersji from '/src/aplikacja/desktop/PanelWersji.tsx';
+    const sklepMicrosoft = new URLSearchParams(location.search).has('sklep');
     window.isTauri = true;
     window.stanTestu = { tryb: 'nowa', instalacje: 0, kanaly: [] };
     mockIPC(async (polecenie, dane) => {
       const stan = window.stanTestu;
+      if (polecenie === 'informacje_o_platformie' && sklepMicrosoft) return { system: 'windows', architektura: 'x86_64', sklepMicrosoft };
       if (polecenie === 'plugin:app|version') return '4.0.0';
       if (polecenie === 'czy_aktualizacje_dostepne') return true;
       if (polecenie === 'plugin:updater|check') {
@@ -46,7 +49,7 @@ test('panel aktualizacji: oba kanały, podpis, pobranie, zgoda, błędy i zachow
       if (polecenie === 'plugin:resources|close') return;
       throw new Error('Nieoczekiwane IPC: ' + polecenie);
     });
-    createRoot(document.getElementById('panel')).render(React.createElement(Panel));
+    createRoot(document.getElementById('panel')).render(React.createElement(sklepMicrosoft ? PanelWersji : Panel));
   </script></html>`)
   const serwer = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5193', '--strictPort'], { cwd: resolve('.'), windowsHide: true, stdio: 'ignore' })
   let przegladarka
@@ -104,6 +107,14 @@ test('panel aktualizacji: oba kanały, podpis, pobranie, zgoda, błędy i zachow
       await strona.getByText(komunikat).waitFor()
     }
     assert.equal(await strona.evaluate(() => JSON.stringify({ ...localStorage })), danePrzed)
+    assert.deepEqual(bledy, [])
+
+    let zapytaniaGitHub = 0
+    await strona.route('https://api.github.com/**', (trasa) => { zapytaniaGitHub++; return trasa.abort() })
+    await strona.goto(`${adres}/${sciezka}?sklep`)
+    await strona.getByText('Aktualizacje tej instalacji dostarcza Microsoft Store.').waitFor()
+    assert.equal(await strona.getByRole('button', { name: /Sprawdź aktualizacje|Odśwież listę wydań/ }).count(), 0)
+    assert.equal(zapytaniaGitHub, 0)
     assert.deepEqual(bledy, [])
   } finally {
     if (przegladarka) await przegladarka.close()

@@ -70,6 +70,31 @@ test('pakiet testowy nie ma aktywnych aktualizacji', () => {
   assert.equal(wynik.plugins.updater.requireSignedVersion, true)
 })
 
+test('konfiguracja Store izoluje dane i nie udostępnia aktualizatora ani instalatorów GitHub', () => {
+  const sklep = odczytaj('src-tauri/tauri.sklep.conf.json')
+  const polaczona = {
+    ...konfiguracja,
+    identifier: sklep.identifier,
+    app: { ...konfiguracja.app, security: { ...konfiguracja.app.security, ...sklep.app.security } },
+    build: { ...konfiguracja.build, ...sklep.build },
+    bundle: { ...konfiguracja.bundle, ...sklep.bundle },
+    plugins: sklep.plugins,
+  }
+  assert.equal(waliduj(polaczona), true, JSON.stringify(waliduj.errors))
+  assert.notEqual(polaczona.identifier, konfiguracja.identifier)
+  assert.equal(polaczona.app.windows[0].useHttpsScheme, true)
+  assert.deepEqual(polaczona.build.features, ['sklep-microsoft'])
+  assert.equal(polaczona.bundle.active, false)
+  assert.equal(polaczona.bundle.createUpdaterArtifacts, false)
+  assert.deepEqual(polaczona.plugins.updater, { pubkey: '', endpoints: [] })
+  const pulpit = odczytaj('src-tauri/capabilities/desktop.json')
+  assert.deepEqual(polaczona.app.security.capabilities, [{
+    identifier: 'sklep-microsoft',
+    windows: pulpit.windows,
+    permissions: pulpit.permissions.filter((uprawnienie) => !uprawnienie.startsWith('updater:')),
+  }])
+})
+
 test('podpisany build odrzuca brak kluczy, zły klucz, rozjazd wersji i źródła rozwojowe', () => {
   const opcje = { podpisane: true, tag: `v${pakiet.version}`, czysteZrodla: true, kluczPubliczny, kluczPrywatny: 'testowy-klucz' }
   for (const zmiany of [{ czysteZrodla: false }, { kluczPubliczny: '' }, { kluczPrywatny: '' }, { kluczPubliczny: 'placeholder' }, { tag: 'main' }, { tag: `v${pakiet.version}-rc.1` }, { tag: 'v999.0.0' }, { kanal: 'nieznany' }]) {

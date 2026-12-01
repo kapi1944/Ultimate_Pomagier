@@ -8,13 +8,49 @@ on:
         required: true
         type: boolean
         default: false
+      odebrany_windows_sha256:
+        description: SHA-256 instalatora sprawdzonego na czystym Windows 11
+        type: string
+      odswiez_kanal_windows:
+        description: Zgoda na zmianę wspólnego wskaźnika windows-stabilny.json dla dotychczasowych klientów
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: zatwierdzenie-wydania-windows
+  cancel-in-progress: false
+
 jobs:
+  kontrola-windows:
+    if: ${{ inputs.zatwierdzam && startsWith(github.ref, 'refs/tags/v') && vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    outputs:
+      odcisk: ${{ steps.kontrola.outputs.odcisk }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Sprawdzenie finalnych plików szkicu i podpisów po instalacji
+        id: kontrola
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOWS_AUTHENTICODE_REQUIRED: ${{ vars.WINDOWS_AUTHENTICODE_REQUIRED }}
+          WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: node skrypty/zatwierdzWydanie.mjs --sprawdz-authenticode
+
   publikacja:
-    if: ${{ inputs.zatwierdzam && startsWith(github.ref, 'refs/tags/v') }}
+    needs: kontrola-windows
+    if: ${{ !cancelled() && inputs.zatwierdzam && startsWith(github.ref, 'refs/tags/v') && (needs.kontrola-windows.result == 'success' || (needs.kontrola-windows.result == 'skipped' && vars.WINDOWS_AUTHENTICODE_REQUIRED != 'true')) }}
     runs-on: ubuntu-24.04
     environment: wydania-produkcyjne
     permissions:
@@ -30,5 +66,9 @@ jobs:
       - name: Publikacja wyłącznie istniejącego szkicu po akceptacji
         env:
           GH_TOKEN: ${{ github.token }}
+          WINDOWS_AUTHENTICODE_REQUIRED: ${{ vars.WINDOWS_AUTHENTICODE_REQUIRED }}
+          ODCISK_ZWERYFIKOWANEGO_SZKICU: ${{ needs.kontrola-windows.outputs.odcisk }}
+          ODEBRANY_WINDOWS_SHA256: ${{ inputs.odebrany_windows_sha256 }}
+          ODSWIEZ_KANAL_WINDOWS: ${{ inputs.odswiez_kanal_windows }}
         run: |
           node skrypty/zatwierdzWydanie.mjs

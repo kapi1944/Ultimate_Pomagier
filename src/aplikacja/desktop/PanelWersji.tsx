@@ -27,6 +27,7 @@ export default function PanelWersji() {
   const [komunikat, ustawKomunikat] = useState('')
   const [online, ustawOnline] = useState(navigator.onLine)
   const [odswiezenie, ustawOdswiezenie] = useState(0)
+  const [sklepMicrosoft, ustawSklepMicrosoft] = useState<boolean | undefined>(() => isTauri() ? undefined : false)
 
   useEffect(() => {
     let aktywny = true
@@ -37,8 +38,12 @@ export default function PanelWersji() {
       }).catch(() => { if (aktywny) ustawArchitekture('Nieudostępniona przez przeglądarkę') })
       return () => { aktywny = false }
     }
-    invoke<{ system: string, architektura: string }>('informacje_o_platformie').then((wynik) => {
-      if (aktywny) { ustawPlatforme(rozpoznajPlatforme(wynik.system)); ustawArchitekture(wynik.architektura) }
+    invoke<{ system: string, architektura: string, sklepMicrosoft?: boolean }>('informacje_o_platformie').then((wynik) => {
+      if (aktywny) {
+        ustawPlatforme(rozpoznajPlatforme(wynik.system))
+        ustawArchitekture(wynik.architektura)
+        ustawSklepMicrosoft(wynik.sklepMicrosoft === true)
+      }
     }).catch(() => { if (aktywny) ustawArchitekture('Nie udało się odczytać') })
     return () => { aktywny = false }
   }, [])
@@ -54,6 +59,7 @@ export default function PanelWersji() {
   }, [])
 
   useEffect(() => {
+    if (sklepMicrosoft !== false) return
     const kontroler = new AbortController()
     let aktywny = true
     const limit = window.setTimeout(() => kontroler.abort(), 20000)
@@ -65,7 +71,7 @@ export default function PanelWersji() {
     }
     if (online) void odswiez()
     return () => { aktywny = false; window.clearTimeout(limit); kontroler.abort() }
-  }, [odswiezenie, online])
+  }, [odswiezenie, online, sklepMicrosoft])
 
   async function pobierz(plik: PlikWydania) {
     if (czyStarszeWydanie(plik, pliki, informacjeOWersji.wersja)) return
@@ -105,13 +111,16 @@ export default function PanelWersji() {
         <div><dt>Wersja</dt><dd>{informacjeOWersji.wersja}</dd></div>
         <div><dt>Platforma</dt><dd>{nazwyPlatform[platforma]} · {isTauri() ? 'aplikacja natywna' : 'przeglądarka'}</dd></div>
         <div><dt>Architektura</dt><dd>{architektura}</dd></div>
-        <div><dt>Data wydania</dt><dd>{obecneWydanie ? dataWydania(obecneWydanie.data) : 'Brak opublikowanego wydania tej kompilacji'}</dd></div>
+        {sklepMicrosoft === false && <div><dt>Data wydania</dt><dd>{obecneWydanie ? dataWydania(obecneWydanie.data) : 'Brak opublikowanego wydania tej kompilacji'}</dd></div>}
       </dl>
-      <p>{najnowsza ? czyNowszaWersjaStabilna(informacjeOWersji.wersja, najnowsza.wersja) ? `Dostępna aktualizacja: ${najnowsza.wersja}` : 'Brak nowszego stabilnego wydania.' : 'Dostępność aktualizacji niepotwierdzona.'}</p>
+      {sklepMicrosoft === false && <p>{najnowsza ? czyNowszaWersjaStabilna(informacjeOWersji.wersja, najnowsza.wersja) ? `Dostępna aktualizacja: ${najnowsza.wersja}` : 'Brak nowszego stabilnego wydania.' : 'Dostępność aktualizacji niepotwierdzona.'}</p>}
       <p>Dane są lokalne dla tej instalacji. Nie są synchronizowane między Windows, Androidem i przeglądarką.</p>
       <details><summary>Szczegóły kompilacji</summary><p className="wersje__skrot">Commit: {informacjeOWersji.commit}{informacjeOWersji.zmienioneZrodla ? ' (zmienione źródła)' : ''}</p></details>
-      {isTauri() && platforma === 'windows' ? <PanelAktualizacji /> : <p>Status aktualizatora: pobieranie i instalacja na żądanie użytkownika.</p>}
+      {sklepMicrosoft && <p>Aktualizacje tej instalacji dostarcza Microsoft Store.</p>}
+      {sklepMicrosoft === false && (isTauri() && platforma === 'windows' ? <PanelAktualizacji /> : <p>Status aktualizatora: pobieranie i instalacja na żądanie użytkownika.</p>)}
+      {sklepMicrosoft === undefined && <p role="status">Kanał dystrybucji nie został jeszcze ustalony.</p>}
     </section>
+    {sklepMicrosoft === false && <>
     <section className="ustawienia__karta">
       <h2>Pobierz Ultimate Pomagiera</h2>
       <p>Wyświetlamy opublikowane pliki zgodne z metadanymi GitHub Releases. Możesz wybrać dowolną dostępną platformę.</p>
@@ -151,5 +160,6 @@ export default function PanelWersji() {
         </article>)}
       </details>
     </section>
+    </>}
   </div>
 }

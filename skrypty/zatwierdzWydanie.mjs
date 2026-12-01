@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { resolve, join } from 'node:path'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { sprawdzPublikacjeWindows, sprawdzManifestKanalu } from './publikujAktualizacjeWindows.mjs'
+import { sprawdzPlikiWindows, uruchomKontroleAuthenticode, wymagajAuthenticode } from './weryfikujWydanieWindows.mjs'
 
 export function pobierzSzkicWydania(tag, repozytorium, wykonaj = execFileSync) {
   const identyfikator = wykonaj('gh', ['release', 'view', tag, '--repo', repozytorium, '--json', 'databaseId', '--jq', '.databaseId'], { encoding: 'utf8', windowsHide: true }).trim()
@@ -41,19 +42,43 @@ export function sprawdzSzkicPublikacji(wydanie, tag, repozytorium) {
   return manifest
 }
 
+export function odciskSzkicu(wydanie) {
+  const pliki = wydanie.assets.map(({ id, name, size, digest, state }) => [id, name, size, digest, state])
+  pliki.sort((pierwszy, drugi) => pierwszy[0] - drugi[0])
+  return createHash('sha256').update(JSON.stringify([wydanie.id, wydanie.tag_name, wydanie.draft, wydanie.prerelease, wydanie.body, pliki])).digest('hex')
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  let katalog
   try {
     if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') throw new Error('Publikacja wymaga ręcznego zatwierdzenia workflow.')
+    const wymagane = wymagajAuthenticode()
+    const tylkoWeryfikacja = process.argv[2] === '--sprawdz-authenticode'
+    if (tylkoWeryfikacja && !wymagane) throw new Error('Weryfikacja produkcyjna wymaga aktywnej polityki Authenticode.')
     const tag = process.env.GITHUB_REF_NAME
     const repozytorium = process.env.GITHUB_REPOSITORY
     const wydanie = pobierzSzkicWydania(tag, repozytorium)
     const manifest = sprawdzSzkicPublikacji(wydanie, tag, repozytorium)
     const commit = execFileSync('git', ['rev-parse', `${tag}^{commit}`], { encoding: 'utf8', windowsHide: true }).trim()
     if (commit !== manifest.commit) throw new Error('Tag nie wskazuje commita przygotowanych instalatorów.')
-    const katalog = mkdtempSync(join(tmpdir(), 'pomagier-zatwierdzenie-'))
     const plikWindows = manifest.pliki.find(plik => plik.platforma === 'windows')
-    for (const nazwa of ['latest.json', 'windows-stabilny.json', plikWindows.nazwa + '.sig']) {
+    if (wymagane) {
+      execFileSync('git', ['merge-base', '--is-ancestor', commit, 'origin/main'], { windowsHide: true })
+      const binariaWindows = wydanie.assets.filter(plik => /\.(exe|dll|msi|ocx|sys|com|ps1)$/i.test(plik.name))
+      if (manifest.pliki.length !== 3 || binariaWindows.length !== 1 || binariaWindows[0].name !== plikWindows.nazwa) {
+        throw new Error('Szkic zawiera dodatkowy komponent Windows poza weryfikowanym instalatorem NSIS.')
+      }
+    }
+    katalog = mkdtempSync(join(tmpdir(), 'pomagier-zatwierdzenie-'))
+    const nazwy = ['latest.json', 'windows-stabilny.json', plikWindows.nazwa + '.sig']
+    if (tylkoWeryfikacja) nazwy.push(plikWindows.nazwa, plikWindows.nazwa + '.sha256')
+    for (const nazwa of nazwy) {
       execFileSync('gh', ['release', 'download', tag, '--repo', repozytorium, '--pattern', nazwa, '--dir', katalog], { stdio: 'inherit', windowsHide: true })
+      if (wymagane && nazwa !== plikWindows.nazwa) {
+        const suma = createHash('sha256').update(readFileSync(join(katalog, nazwa))).digest('hex')
+        const zasob = wydanie.assets.find(plik => plik.name === nazwa)
+        if (zasob?.digest !== `sha256:${suma}`) throw new Error(`Pobrany plik różni się od pliku sprawdzanego szkicu: ${nazwa}.`)
+      }
     }
     const aktualizacja = JSON.parse(readFileSync(join(katalog, 'latest.json'), 'utf8'))
     const kanal = JSON.parse(readFileSync(join(katalog, 'windows-stabilny.json'), 'utf8'))
@@ -62,10 +87,32 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const wydania = JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', 'repos/' + repozytorium + '/releases?per_page=100'], { encoding: 'utf8' })).flat()
     sprawdzPublikacjeWindows(aktualizacja, wydania.filter(element => element.id !== wydanie.id), 'stabilny', tag, aktualizacja.notes)
     sprawdzManifestKanalu(aktualizacja, kanal, manifest, podpis, repozytorium)
-    execFileSync('gh', ['release', 'edit', tag, '--draft=false', '--latest'], { stdio: 'inherit', windowsHide: true })
-    if (!wydania.some(element => element.tag_name === 'windows-aktualizacje')) {
-      execFileSync('gh', ['release', 'create', 'windows-aktualizacje', '--repo', repozytorium, '--target', manifest.commit, '--prerelease', '--latest=false', '--title', 'Kanały aktualizacji Windows', '--notes', 'Manifesty zatwierdzonych wydań.'], { stdio: 'inherit', windowsHide: true })
+    if (tylkoWeryfikacja) {
+      const instalator = join(katalog, plikWindows.nazwa)
+      await sprawdzPlikiWindows(instalator, plikWindows.sha256, process.env.TAURI_UPDATER_PUBLIC_KEY, manifest.wersja)
+      console.log(uruchomKontroleAuthenticode('Pakiet', ['-Sciezka', instalator, '-SprawdzInstalacje']))
+      appendFileSync(process.env.GITHUB_OUTPUT, `odcisk=${odciskSzkicu(wydanie)}\n`)
+    } else {
+      if (wymagane) {
+        if (process.env.ODEBRANY_WINDOWS_SHA256?.trim().toLowerCase() !== plikWindows.sha256) {
+          throw new Error('Produkcja wymaga SHA-256 instalatora odebranego na czystym Windows 11.')
+        }
+        const odcisk = process.env.ODCISK_ZWERYFIKOWANEGO_SZKICU
+        if (odcisk !== odciskSzkicu(wydanie) || odcisk !== odciskSzkicu(pobierzSzkicWydania(tag, repozytorium))) {
+          throw new Error('Bieżący szkic nie przeszedł kontroli Authenticode i aktualizatora albo został zmieniony po kontroli.')
+        }
+      }
+      const wspolnyKanal = wydania.find(element => element.tag_name === 'windows-aktualizacje')
+      const istniejacyWskaznik = wspolnyKanal?.assets?.some(plik => plik.name === 'windows-stabilny.json')
+      if (wymagane && istniejacyWskaznik && process.env.ODSWIEZ_KANAL_WINDOWS !== 'true') {
+        throw new Error('Dotychczasowe klienty wymagają zgody na zmianę istniejącego wskaźnika kanału Windows.')
+      }
+      execFileSync('gh', ['release', 'edit', tag, '--repo', repozytorium, '--draft=false', '--latest'], { stdio: 'inherit', windowsHide: true })
+      if (!wspolnyKanal) {
+        execFileSync('gh', ['release', 'create', 'windows-aktualizacje', '--repo', repozytorium, '--target', manifest.commit, '--prerelease', '--latest=false', '--title', 'Kanały aktualizacji Windows', '--notes', 'Manifesty zatwierdzonych wydań.'], { stdio: 'inherit', windowsHide: true })
+      }
+      execFileSync('gh', ['release', 'upload', 'windows-aktualizacje', join(katalog, 'windows-stabilny.json'), '--repo', repozytorium, ...(istniejacyWskaznik ? ['--clobber'] : [])], { stdio: 'inherit', windowsHide: true })
     }
-    execFileSync('gh', ['release', 'upload', 'windows-aktualizacje', join(katalog, 'windows-stabilny.json'), '--repo', repozytorium, '--clobber'], { stdio: 'inherit', windowsHide: true })
   } catch (blad) { console.error(blad.message); process.exitCode = 1 }
+  finally { if (katalog) rmSync(katalog, { recursive: true, force: true }) }
 }

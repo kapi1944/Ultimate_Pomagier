@@ -87,15 +87,11 @@ fn renderuj_powerpoint(katalog: &Path) -> Result<Vec<u8>, String> {
     let system = std::env::var_os("SystemRoot").ok_or("Brak katalogu systemu Windows.")?;
     let mut polecenie =
         Command::new(Path::new(&system).join("System32/WindowsPowerShell/v1.0/powershell.exe"));
+    polecenie.args(["-NoLogo", "-NoProfile", "-NonInteractive"]);
+    #[cfg(not(feature = "sklep-microsoft"))]
+    polecenie.args(["-ExecutionPolicy", "Bypass"]);
     polecenie
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
+        .arg("-File")
         .arg(katalog.join("renderuj.ps1"))
         .arg("-Katalog")
         .arg(katalog);

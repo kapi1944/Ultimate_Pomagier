@@ -1,0 +1,50 @@
+name: Kandydat MSIX — Ultimate Pomagier
+
+on:
+  workflow_dispatch:
+    inputs:
+      partner_center:
+        description: Użyj rezerwacji i tożsamości z Partner Center
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  pakiet:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: npm ci
+      - run: npm run test:desktop
+      - name: Zbuduj aplikację dla Store bez instalatora NSIS
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/tauri-sklep
+        run: npm exec --no -- tauri build --config src-tauri/tauri.sklep.conf.json --no-bundle --target x86_64-pc-windows-msvc
+      - name: Utwórz i zweryfikuj MSIX
+        shell: pwsh
+        env:
+          MSIX_PARTNER_CENTER: ${{ inputs.partner_center }}
+          MSIX_NAZWA: ${{ vars.MSIX_NAZWA }}
+          MSIX_WYDAWCA: ${{ vars.MSIX_WYDAWCA }}
+          MSIX_NAZWA_WYDAWCY: ${{ vars.MSIX_NAZWA_WYDAWCY }}
+        run: |
+          $plik = "$env:RUNNER_TEMP/tauri-sklep/x86_64-pc-windows-msvc/release/ultimate-pomagier.exe"
+          ./skrypty/pakujSklepMicrosoft.ps1 -PlikAplikacji $plik -KatalogWyjsciowy "$env:RUNNER_TEMP/msix" -PartnerCenter:($env:MSIX_PARTNER_CENTER -eq 'true')
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ultimate-Pomagier-MSIX-${{ inputs.partner_center && 'partner-center' || 'testowy' }}
+          path: ${{ runner.temp }}/msix/*.msix
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,33 @@
+{
+  "identifier": "pl.ultimatepomagier.desktop.sklep",
+  "build": {
+    "features": ["sklep-microsoft"]
+  },
+  "app": {
+    "security": {
+      "capabilities": [{
+        "identifier": "sklep-microsoft",
+        "windows": ["main", "obszar"],
+        "permissions": [
+          "core:app:allow-version",
+          "core:event:allow-listen",
+          "core:event:allow-unlisten",
+          "core:window:allow-close",
+          "core:window:allow-destroy",
+          "core:webview:allow-set-webview-zoom",
+          "core:resources:allow-close"
+        ]
+      }]
+    }
+  },
+  "bundle": {
+    "active": false,
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": []
+    }
+  }
+}

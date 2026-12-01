@@ -47,7 +47,7 @@ async fn operacja_konta(
 
 #[tauri::command]
 fn czy_aktualizacje_dostepne(aplikacja: tauri::AppHandle) -> bool {
-    if cfg!(mobile) || cfg!(feature = "demo-desktop") {
+    if cfg!(mobile) || cfg!(feature = "demo-desktop") || cfg!(feature = "sklep-microsoft") {
         return false;
     }
     aplikacja
@@ -62,7 +62,11 @@ fn czy_aktualizacje_dostepne(aplikacja: tauri::AppHandle) -> bool {
 
 #[tauri::command]
 fn informacje_o_platformie() -> serde_json::Value {
-    serde_json::json!({ "system": std::env::consts::OS, "architektura": std::env::consts::ARCH })
+    serde_json::json!({
+        "system": std::env::consts::OS,
+        "architektura": std::env::consts::ARCH,
+        "sklepMicrosoft": cfg!(feature = "sklep-microsoft")
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -91,24 +95,24 @@ pub fn uruchom() {
     #[cfg(target_os = "android")]
     let konstruktor = konstruktor.plugin(zapis_pdf_android::wtyczka());
     #[cfg(desktop)]
-    let konstruktor = konstruktor
-        .plugin(tauri_plugin_single_instance::init(|aplikacja, _, _| {
-            if let Some(okno) = aplikacja
-                .get_webview_window("obszar")
-                .or_else(|| aplikacja.get_webview_window("main"))
-            {
-                let _ = okno.unminimize();
-                let _ = okno.show();
-                let _ = okno.set_focus();
-            }
-        }))
-        .plugin(
-            tauri_plugin_updater::Builder::new()
-                .default_version_comparator(|obecna, dostepna| {
-                    dostepna.version.pre.is_empty() && dostepna.version > obecna
-                })
-                .build(),
-        );
+    let konstruktor = konstruktor.plugin(tauri_plugin_single_instance::init(|aplikacja, _, _| {
+        if let Some(okno) = aplikacja
+            .get_webview_window("obszar")
+            .or_else(|| aplikacja.get_webview_window("main"))
+        {
+            let _ = okno.unminimize();
+            let _ = okno.show();
+            let _ = okno.set_focus();
+        }
+    }));
+    #[cfg(all(desktop, not(feature = "sklep-microsoft")))]
+    let konstruktor = konstruktor.plugin(
+        tauri_plugin_updater::Builder::new()
+            .default_version_comparator(|obecna, dostepna| {
+                dostepna.version.pre.is_empty() && dostepna.version > obecna
+            })
+            .build(),
+    );
     #[cfg(desktop)]
     let konstruktor = konstruktor.invoke_handler(tauri::generate_handler![
         czy_aktualizacje_dostepne,
