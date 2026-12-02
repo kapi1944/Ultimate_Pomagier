@@ -1,21 +1,26 @@
 import type { DaneMagazynowe, LokalizacjaMapy } from '../modele/zakupy'
 import type { Uzytkownik } from '../../../kartoteki/uzytkownicy/typyUzytkownikow'
 import { czyMozeEdytowacMapeMagazynu } from '../../../kartoteki/uzytkownicy/uprawnienia'
+import { uzupelnijRegularnieKupowaneProdukty } from '../dane/regularnieKupowaneProdukty'
 import { normalizujLokalizacjeMapy } from '../logika/mapaMagazynu'
 import { normalizujDaneMagazynowe, pusteDaneMagazynowe } from '../logika/przypisaniaMagazynowe'
 
 export const kluczLokalizacjiMagazynowych = 'ultimatePomagier.zakupy.lokalizacje.v1'
 export type OdczytMapy = { lokalizacje: LokalizacjaMapy[]; daneMagazynowe: DaneMagazynowe; zapisBazowy: string | null; blad: string | null }
 
+function uzupelnijKatalog(dane: DaneMagazynowe): DaneMagazynowe {
+  return { ...dane, produkty: uzupelnijRegularnieKupowaneProdukty(dane.produkty) }
+}
+
 export function pobierzLokalizacjeMagazynowe(): OdczytMapy {
   try {
     const zapisBazowy = localStorage.getItem(kluczLokalizacjiMagazynowych)
-    if (zapisBazowy === null) return { lokalizacje: [], daneMagazynowe: pusteDaneMagazynowe(), zapisBazowy, blad: null }
+    if (zapisBazowy === null) return { lokalizacje: [], daneMagazynowe: uzupelnijKatalog(pusteDaneMagazynowe()), zapisBazowy, blad: null }
     const dane: unknown = JSON.parse(zapisBazowy)
     if (!dane || typeof dane !== 'object' || !('wersja' in dane) || (dane.wersja !== 1 && dane.wersja !== 2) || !('lokalizacje' in dane)) throw new Error('Nieobsługiwana wersja konfiguracji magazynu.')
     if (dane.wersja === 2 && !('daneMagazynowe' in dane)) throw new Error('Brak danych stanów magazynowych w zapisie v2. Nie nadpisuj konfiguracji.')
     const lokalizacje = normalizujLokalizacjeMapy(dane.lokalizacje, dane.wersja)
-    const daneMagazynowe = normalizujDaneMagazynowe('daneMagazynowe' in dane ? dane.daneMagazynowe : undefined, lokalizacje)
+    const daneMagazynowe = uzupelnijKatalog(normalizujDaneMagazynowe('daneMagazynowe' in dane ? dane.daneMagazynowe : undefined, lokalizacje))
     return { lokalizacje, daneMagazynowe, zapisBazowy, blad: null }
   } catch (blad) {
     return { lokalizacje: [], daneMagazynowe: pusteDaneMagazynowe(), zapisBazowy: null, blad: blad instanceof Error ? blad.message : 'Nie udało się odczytać konfiguracji magazynu.' }
@@ -30,7 +35,7 @@ export function zapiszLokalizacjeMagazynowe(lokalizacje: LokalizacjaMapy[], zapi
     if (obecny.blad) return niepowodzenie(`Zapis zablokowany: ${obecny.blad}`)
     if (obecny.zapisBazowy !== zapisBazowy) return niepowodzenie('Konfiguracja zmieniła się w innym oknie. Zachowano Twoje zmiany; wczytaj aktualny plan przed ponowną edycją.')
     const poprawne = normalizujLokalizacjeMapy(lokalizacje, 2)
-    const poprawneDane = normalizujDaneMagazynowe(daneMagazynowe ?? obecny.daneMagazynowe, poprawne)
+    const poprawneDane = uzupelnijKatalog(normalizujDaneMagazynowe(daneMagazynowe ?? obecny.daneMagazynowe, poprawne))
     // Brak usuwania chroni stabilne referencje stanów i ruchów magazynowych.
     if (obecny.lokalizacje.some((lokalizacja) => !poprawne.some((nowa) => nowa.id === lokalizacja.id))) return niepowodzenie('Nie usuwaj istniejących lokalizacji. Możesz je dezaktywować.')
     for (const klucz of ['produkty', 'wariantyProduktow', 'egzemplarzeProduktow', 'stanyWLokalizacjach', 'inwentaryzacje', 'pozycjeInwentaryzacji'] as const) {

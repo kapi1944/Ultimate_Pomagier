@@ -16,7 +16,7 @@ export default function WidokZakupow({ widok, ustawWidok }: {
   const { zalogowanyUzytkownik } = useKontekstUzytkownika()
   const podsekcja = trasyZakupow.find((podsekcja) => podsekcja.widok === widok)!
   const aktywneZapotrzebowania = stan.zapotrzebowania.filter((zapotrzebowanie) => czyZapotrzebowanieZakupoweJestAktywne(zapotrzebowanie.status))
-  const bladMagazynu = widok === 'zakupy_magazyn' ? pobierzLokalizacjeMagazynowe().blad : null
+  const bladMagazynu = widok === 'zakupy_magazyn' || widok === 'zakupy_katalog' ? pobierzLokalizacjeMagazynowe().blad : null
 
   return (
     <section className="zakupy" aria-labelledby="zakupy-tytul">
@@ -60,6 +60,15 @@ export default function WidokZakupow({ widok, ustawWidok }: {
                 ))}
               </ul>
             ) : <p>Nie zgłoszono jeszcze zapotrzebowań.</p>}
+          </>
+        ) : widok === 'zakupy_katalog' ? (
+          <>
+            <h2>Regularnie kupowane produkty</h2>
+            <ul>
+              {stan.produkty.filter((produkt) => produkt.czyRegularnieKupowany && produkt.czyAktywny).map((produkt) => (
+                <li key={produkt.id}>{produkt.nazwa} ({produkt.jednostkaMiary})</li>
+              ))}
+            </ul>
           </>
         ) : widok === 'zakupy_magazyn' ? <WidokStanowMagazynowych dane={stan} /> : widok === 'zakupy_mapa_magazynu' ? <WidokMapyMagazynu dane={stan} uzytkownik={zalogowanyUzytkownik} odswiez={() => ustawStan(pobierzStanZakupow())} /> : (
           <>

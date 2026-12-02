@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { podsekcjeZakupow, pobierzSciezkeZakupow, pobierzWidokZakupowZeSciezki } from '../src/aplikacja/nawigacja/konfiguracjaZakupow'
 import { pozycjeMenu, pobierzSciezkeMenuDlaWidoku, pobierzIdRozwijalnychPozycji } from '../src/aplikacja/menu/pozycjeMenu'
+import { uzupelnijRegularnieKupowaneProdukty } from '../src/moduly/zakupy/dane/regularnieKupowaneProdukty'
 import { pobierzStanZakupow } from '../src/moduly/zakupy/uslugi/stanZakupow'
 
 test('ZAKUPY są zwijane pomiędzy narzędziami i kartotekami; siedem podsekcji ma trasy', () => {
@@ -41,10 +42,11 @@ test('odczyt zakupów zachowuje dane Pulpitu i nie tworzy drugiego magazynu', ()
     assert.equal(stan.pozycjeZapotrzebowan[0].zapotrzebowanieId, zgloszenie.id)
     assert.equal(stan.pozycjeZapotrzebowan[0].produkt, undefined)
     assert.deepEqual(pobierzStanZakupow(), stan)
-    assert.deepEqual(stan.produkty, [])
+    assert.equal(stan.produkty.length, 40)
+    assert.ok(stan.produkty.every((produkt) => produkt.czyRegularnieKupowany))
     assert.deepEqual(stan.stanyWLokalizacjach, [])
     stan.produkty.push({ id: 'p1', nazwa: 'Papier', rodzaj: 'MATERIAL_ZUZYWALNY', sposobEwidencji: 'ILOSCIOWY', jednostkaMiary: 'ryza', czyAktywny: true })
-    assert.deepEqual(pobierzStanZakupow().produkty, [])
+    assert.equal(pobierzStanZakupow().produkty.length, 40)
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null } })
     assert.deepEqual(pobierzStanZakupow().zapotrzebowania, [])
   } finally {
@@ -108,4 +110,13 @@ test('edycja zachowuje ID i linki przed nieuprawnioną zmianą; duplikat ma osob
     if (poprzedni) Object.defineProperty(globalThis, 'localStorage', poprzedni)
     else Reflect.deleteProperty(globalThis, 'localStorage')
   }
+})
+
+test('regularnie kupowane produkty nie dublują katalogu i nie nadpisują danych użytkownika', () => {
+  const reczny = { id: 'moj-papier', nazwa: ' papier a4 ', rodzaj: 'MATERIAL_ZUZYWALNY' as const, sposobEwidencji: 'ILOSCIOWY' as const, jednostkaMiary: 'karton', czyAktywny: true, stanMinimalny: 3 }
+  const wynik = uzupelnijRegularnieKupowaneProdukty([reczny])
+  assert.equal(wynik.length, 40)
+  assert.deepEqual(wynik[0], { ...reczny, czyRegularnieKupowany: true })
+  assert.deepEqual(uzupelnijRegularnieKupowaneProdukty(wynik), wynik)
+  assert.equal(uzupelnijRegularnieKupowaneProdukty([{ ...reczny, czyRegularnieKupowany: false }])[0].czyRegularnieKupowany, false)
 })

@@ -7,6 +7,7 @@ export type Produkt = {
   sposobEwidencji: 'ILOSCIOWY' | 'EGZEMPLARZOWY'
   jednostkaMiary: string
   czyAktywny: boolean
+  czyRegularnieKupowany?: boolean
   stanMinimalny?: number
   stanDocelowy?: number
 }
