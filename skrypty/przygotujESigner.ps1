@@ -12,16 +12,24 @@ $klucz = Join-Path $instalacja 'master.key'
 $narzedzie = Join-Path $instalacja 'eSignerCKATool.exe'
 if ($Wyczysc) {
     if (Test-Path -LiteralPath $klucz -PathType Leaf) {
-        & $narzedzie unload *> $null
-        $kod = $LASTEXITCODE
-        Remove-Item -LiteralPath $klucz -Force
-        if ($kod -ne 0) { throw 'Nie udało się wyładować certyfikatu CKA.' }
+        try {
+            & $narzedzie unload *> $null
+            if ($LASTEXITCODE -ne 0) { throw 'Nie udało się wyładować certyfikatu CKA.' }
+        } finally {
+            Remove-Item -LiteralPath $klucz -Force
+        }
     }
     exit
 }
 if (-not $env:ESIGNER_USER -or -not $env:ESIGNER_PASSWORD -or -not $env:ESIGNER_TOTP_SECRET) {
     throw 'Brak danych dostępowych eSigner.'
 }
+$uzytkownik = $env:ESIGNER_USER
+$haslo = $env:ESIGNER_PASSWORD
+$sekretTotp = $env:ESIGNER_TOTP_SECRET
+$env:ESIGNER_USER = $null
+$env:ESIGNER_PASSWORD = $null
+$env:ESIGNER_TOTP_SECRET = $null
 New-Item -ItemType Directory -Path $instalacja | Out-Null
 Invoke-WebRequest -Uri 'https://github.com/SSLcom/eSignerCKA/releases/download/v1.1.2/SSL.COM-eSigner-CKA_1.1.2.zip' -OutFile $archiwum
 if ((Get-FileHash -LiteralPath $archiwum -Algorithm SHA256).Hash -ne '071CA52986795E7A00DFBD87CC5818D03AF74DAAC32DFE32AFD4171B676C4D13') {
@@ -42,7 +50,7 @@ foreach ($plik in @('RegisterKSP.exe', 'eSignerCSP.Config.exe')) {
     & (Join-Path $instalacja $plik) *> $null
     if ($LASTEXITCODE -ne 0) { throw "Rejestracja eSigner CKA nie powiodła się ($plik)." }
 }
-& $narzedzie config -mode product -user $env:ESIGNER_USER -pass $env:ESIGNER_PASSWORD -totp $env:ESIGNER_TOTP_SECRET -key $klucz -r *> $null
+& $narzedzie config -mode product -user $uzytkownik -pass $haslo -totp $sekretTotp -key $klucz -r *> $null
 if ($LASTEXITCODE -ne 0) { throw 'Konfiguracja eSigner CKA nie powiodła się.' }
 foreach ($polecenie in @('unload', 'load')) {
     & $narzedzie $polecenie *> $null

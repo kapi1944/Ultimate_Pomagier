@@ -3,6 +3,10 @@ name: Zatwierdzenie publikacji przygotowanego wydania
 on:
   workflow_dispatch:
     inputs:
+      tag_wydania:
+        description: Tag vX.Y.Z sprawdzanego wydania (uruchom workflow z main)
+        type: string
+        required: true
       zatwierdzam:
         description: Zatwierdzam publikację po sprawdzeniu szkicu, podpisów, instalacji i zachowania danych
         required: true
@@ -25,7 +29,7 @@ concurrency:
 
 jobs:
   kontrola-windows:
-    if: ${{ inputs.zatwierdzam && startsWith(github.ref, 'refs/tags/v') && vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' }}
+    if: ${{ inputs.zatwierdzam && github.ref == 'refs/heads/main' && vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' }}
     runs-on: windows-2022
     timeout-minutes: 30
     outputs:
@@ -43,6 +47,7 @@ jobs:
         id: kontrola
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_WYDANIA: ${{ inputs.tag_wydania }}
           WINDOWS_AUTHENTICODE_REQUIRED: ${{ vars.WINDOWS_AUTHENTICODE_REQUIRED }}
           WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
@@ -50,7 +55,7 @@ jobs:
 
   publikacja:
     needs: kontrola-windows
-    if: ${{ !cancelled() && inputs.zatwierdzam && startsWith(github.ref, 'refs/tags/v') && (needs.kontrola-windows.result == 'success' || (needs.kontrola-windows.result == 'skipped' && vars.WINDOWS_AUTHENTICODE_REQUIRED != 'true')) }}
+    if: ${{ !cancelled() && inputs.zatwierdzam && github.ref == 'refs/heads/main' && (needs.kontrola-windows.result == 'success' || (needs.kontrola-windows.result == 'skipped' && vars.WINDOWS_AUTHENTICODE_REQUIRED != 'true')) }}
     runs-on: ubuntu-24.04
     environment: wydania-produkcyjne
     permissions:
@@ -59,6 +64,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -66,7 +72,9 @@ jobs:
       - name: Publikacja wyłącznie istniejącego szkicu po akceptacji
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_WYDANIA: ${{ inputs.tag_wydania }}
           WINDOWS_AUTHENTICODE_REQUIRED: ${{ vars.WINDOWS_AUTHENTICODE_REQUIRED }}
+          WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
           ODCISK_ZWERYFIKOWANEGO_SZKICU: ${{ needs.kontrola-windows.outputs.odcisk }}
           ODEBRANY_WINDOWS_SHA256: ${{ inputs.odebrany_windows_sha256 }}
           ODSWIEZ_KANAL_WINDOWS: ${{ inputs.odswiez_kanal_windows }}

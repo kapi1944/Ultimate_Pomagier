@@ -13,7 +13,8 @@ export function wymagajAuthenticode(wartosc = process.env.WINDOWS_AUTHENTICODE_R
 
 export function uruchomKontroleAuthenticode(tryb, argumenty = []) {
   const zmienne = { ...process.env }
-  for (const nazwa of ['GH_TOKEN', 'GITHUB_TOKEN', 'ACTIONS_RUNTIME_TOKEN', 'GITHUB_ENV', 'GITHUB_OUTPUT', 'GITHUB_PATH']) delete zmienne[nazwa]
+  for (const nazwa of ['GH_TOKEN', 'GITHUB_TOKEN', 'ACTIONS_RUNTIME_TOKEN', 'GITHUB_ENV', 'GITHUB_OUTPUT', 'GITHUB_PATH',
+    'TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', 'ESIGNER_USER', 'ESIGNER_PASSWORD', 'ESIGNER_TOTP_SECRET']) delete zmienne[nazwa]
   return execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', skryptAuthenticode, '-Tryb', tryb, ...argumenty], {
     encoding: 'utf8', windowsHide: true, env: zmienne, stdio: ['ignore', 'pipe', 'inherit'],
   }).trim()

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sprawdzPublikacjeWindows } from '../skrypty/publikujAktualizacjeWindows.mjs'
 import { sprawdzPlikiWindows, wymagajAuthenticode } from '../skrypty/weryfikujWydanieWindows.mjs'
-import { odciskSzkicu } from '../skrypty/zatwierdzWydanie.mjs'
+import { odciskSzkicu, sprawdzZasobyAuthenticode } from '../skrypty/zatwierdzWydanie.mjs'
 
 test('kontrola plików akceptuje podpis Tauri CLI i odrzuca modyfikację artefaktu, sumy lub wersji', async () => {
   const katalog = await mkdtemp(join(tmpdir(), 'pomagier-podpis-testowy-'))
@@ -24,8 +24,14 @@ test('kontrola plików akceptuje podpis Tauri CLI i odrzuca modyfikację artefak
     uruchom(['generate', '--ci', '--write-keys', sciezkaKlucza])
     uruchom(['sign', '--private-key-path', sciezkaKlucza, '--app-version', '4.1.3', instalator])
     const klucz = await readFile(`${sciezkaKlucza}.pub`, 'utf8')
-    assert.ok(await sprawdzPlikiWindows(instalator, suma, klucz, '4.1.3'))
+    const podpis = await sprawdzPlikiWindows(instalator, suma, klucz, '4.1.3')
     await assert.rejects(sprawdzPlikiWindows(instalator, suma, klucz, '4.1.4'), /nie potwierdza wersji/)
+
+    const liniePodpisu = Buffer.from(podpis, 'base64').toString('utf8').trimEnd().split(/\r?\n/)
+    liniePodpisu[2] += '\tzmieniony komentarz'
+    await writeFile(`${instalator}.sig`, Buffer.from(`${liniePodpisu.join('\n')}\n`).toString('base64'))
+    await assert.rejects(sprawdzPlikiWindows(instalator, suma, klucz, '4.1.3'), /zmieniono podpisany komentarz/)
+    await writeFile(`${instalator}.sig`, podpis)
 
     await writeFile(`${instalator}.sha256`, `${'0'.repeat(64)}  Instalator testowy.exe\n`)
     await assert.rejects(sprawdzPlikiWindows(instalator, suma, klucz, '4.1.3'), /SHA-256/)
@@ -51,6 +57,53 @@ test('opcja Authenticode i odcisk dokładnie zweryfikowanego szkicu', () => {
   assert.equal(odciskSzkicu(szkic), odciskSzkicu({ ...szkic, assets: [manifest, instalator] }))
   assert.notEqual(odciskSzkicu(szkic), odciskSzkicu({ ...szkic, assets: [{ ...instalator, id: 4 }, manifest] }))
   assert.notEqual(odciskSzkicu(szkic), odciskSzkicu({ ...szkic, assets: [instalator, { ...manifest, digest: 'sha256:xyz' }] }))
+  assert.notEqual(odciskSzkicu(szkic, 'a'.repeat(64)), odciskSzkicu(szkic, 'b'.repeat(64)))
+})
+
+test('polityka Authenticode dopuszcza wyłącznie komplet przewidzianych załączników', () => {
+  const pliki = [
+    { platforma: 'windows', nazwa: 'instalator.exe' },
+    { platforma: 'android', nazwa: 'aplikacja.apk' },
+    { platforma: 'web', nazwa: 'aplikacja.zip' },
+  ]
+  const nazwy = [
+    'instalator.exe', 'instalator.exe.sha256', 'instalator.exe.sig', 'aplikacja.apk', 'aplikacja.apk.sha256',
+    'aplikacja.zip', 'aplikacja.zip.sha256', 'latest.json', 'windows-stabilny.json', 'rejestr-wydania.json',
+  ]
+  const zasoby = nazwy.map(name => ({ name, state: 'uploaded', size: 12, digest: `sha256:${'a'.repeat(64)}` }))
+  sprawdzZasobyAuthenticode({ assets: zasoby }, { pliki })
+  assert.throws(() => sprawdzZasobyAuthenticode({ assets: zasoby.slice(1) }, { pliki }), /Zasoby szkicu/)
+  assert.throws(() => sprawdzZasobyAuthenticode({ assets: [...zasoby.slice(1), zasoby[1]] }, { pliki }), /Zasoby szkicu/)
+  assert.throws(() => sprawdzZasobyAuthenticode({ assets: [...zasoby, { ...zasoby[0], name: 'dodatkowy.msi' }] }, { pliki }), /Zasoby szkicu/)
+})
+
+test('workflow publikacji odrzuca zły ref, nieprawidłowy tag i brak odcisku przed wywołaniem GitHub', () => {
+  const skrypt = fileURLToPath(new URL('../skrypty/zatwierdzWydanie.mjs', import.meta.url))
+  const uruchom = (zmienne) => execFileSync(process.execPath, [skrypt], {
+    env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main',
+      TAG_WYDANIA: 'v4.1.3', WINDOWS_AUTHENTICODE_REQUIRED: 'true', WINDOWS_AUTHENTICODE_CERT_SHA256: '', ...zmienne },
+    windowsHide: true,
+  })
+  assert.throws(() => uruchom({ GITHUB_REF: 'refs/tags/v4.1.3' }), /uruchomionego z main/)
+  assert.throws(() => uruchom({ TAG_WYDANIA: '--help' }), /dokładny tag wydania/)
+  assert.throws(() => uruchom({}), /Brak prawidłowego odcisku/)
+})
+
+test('skrypty Windows przerywają pracę, gdy brakuje certyfikatu lub danych CKA', { skip: process.platform !== 'win32' }, () => {
+  const uruchom = (nazwa, argumenty, zmienne) => {
+    const skrypt = fileURLToPath(new URL(`../skrypty/${nazwa}.ps1`, import.meta.url))
+    const wynik = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', skrypt, ...argumenty], {
+      env: { ...process.env, ...zmienne }, encoding: 'utf8', windowsHide: true,
+    })
+    assert.ifError(wynik.error)
+    assert.equal(wynik.status, 1, wynik.stderr)
+    return wynik.stderr
+  }
+  assert.match(uruchom('authenticode', ['-Tryb', 'Certyfikat'], { WINDOWS_AUTHENTICODE_CERT_SHA256: '0'.repeat(64) }), /Brak jednoznacznego/)
+  assert.match(uruchom('przygotujESigner', [], {
+    GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', RUNNER_TEMP: tmpdir(),
+    ESIGNER_USER: '', ESIGNER_PASSWORD: '', ESIGNER_TOTP_SECRET: '',
+  }), /Brak danych .* eSigner/)
 })
 
 test('publikacja wymaga rosnącej wersji ponad oba kanały i kompletnej deklaracji zgodności', () => {

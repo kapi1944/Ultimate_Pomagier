@@ -8,16 +8,21 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (($Microsoft -and $Tryb -ne 'Plik') -or ($SprawdzInstalacje -and $Tryb -ne 'Pakiet')) {
+    throw 'Wybrana opcja nie pasuje do trybu kontroli Authenticode.'
+}
 $odcisk = $env:WINDOWS_AUTHENTICODE_CERT_SHA256
 if (-not $Microsoft -and $odcisk -notmatch '^[a-f0-9]{64}$') {
     throw 'Ustaw odcisk SHA-256 oczekiwanego certyfikatu w WINDOWS_AUTHENTICODE_CERT_SHA256.'
 }
 
 if ($Tryb -eq 'Certyfikat') {
+    $teraz = Get-Date
     $certyfikat = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object {
-        $_.HasPrivateKey -and $_.GetCertHashString('SHA256') -eq $odcisk
+        $_.HasPrivateKey -and $_.NotBefore -le $teraz -and $_.NotAfter -gt $teraz -and
+            $_.GetCertHashString('SHA256') -eq $odcisk
     })
-    if ($certyfikat.Count -ne 1) { throw 'Brak jednoznacznego certyfikatu z kluczem w CurrentUser\My.' }
+    if ($certyfikat.Count -ne 1) { throw 'Brak jednoznacznego, aktualnego certyfikatu z kluczem w CurrentUser\My.' }
     # SignTool używa /sha1 do wyboru certyfikatu. Podpis i znacznik używają SHA-256.
     $certyfikat[0].Thumbprint
     exit

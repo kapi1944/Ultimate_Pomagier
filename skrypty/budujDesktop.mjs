@@ -87,11 +87,10 @@ async function buduj() {
   const suma = createHash('sha256').update(await readFile(instalator)).digest('hex')
   await writeFile(join(katalogArtefaktow, `${nazwa}.sha256`), `${suma}  ${nazwa}\n`)
   const statusAuthenticode = authenticode ? 'zweryfikowany' : 'brak'
-  await writeFile(join(katalogArtefaktow, 'wersja.json'), JSON.stringify({ ...informacjeOWersji, instalator: nazwa, sha256: suma, authenticode: statusAuthenticode }, null, 2))
   if (podpisane) {
     await copyFile(`${zrodlo}.sig`, `${instalator}.sig`)
     const podpis = await sprawdzPlikiWindows(instalator, suma, process.env.TAURI_UPDATER_PUBLIC_KEY, pakiet.version)
-    const metadanePodpisu = await opiszPlik(`${zrodlo}.sig`, {})
+    const metadanePodpisu = await opiszPlik(`${instalator}.sig`, {})
     const metadaneInstalatora = await opiszPlik(instalator, {
       platforma: 'windows', architektura: 'x86_64', typ: 'exe', podpis: { rodzaj: 'tauri', sha256: metadanePodpisu.sha256 },
     })
@@ -115,6 +114,7 @@ async function buduj() {
       platforms: { [`windows-${informacjeOWersji.kanal}`]: manifestAktualizacji.platforms['windows-x86_64'] },
     }, null, 2))
   }
+  await writeFile(join(katalogArtefaktow, 'wersja.json'), JSON.stringify({ ...informacjeOWersji, instalator: nazwa, sha256: suma, authenticode: statusAuthenticode }, null, 2))
   console.log(`Przygotowano ${join(katalogArtefaktow, nazwa)}`)
 }
 
