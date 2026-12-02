@@ -4,7 +4,9 @@ import type { DaneFormularza, GrupaSzkoleniowa, StatusPolaImportu } from '../../
 
 type PolaDomenowe = Pick<DaneFormularza, 'tytulSzkolenia' | 'nazwaKlienta' | 'programSzkolenia'> & Pick<GrupaSzkoleniowa, 'dataOd' | 'dataDo' | 'miejsce' | 'formaSzkolenia' | 'liczbaGodzin' | 'rodzajGodzin'>
 // Tekstowy staging służy weryfikacji; nie jest drugim modelem zapisywanego szkolenia.
-export type PoleImportuSzkolenia = keyof PolaDomenowe | 'trener' | 'limitUczestnikow'
+export const polaWysylkiImportuSzkolenia = ['odbiorcaNazwaFirmy', 'odbiorcaImieNazwisko', 'odbiorcaUlica', 'odbiorcaNrBudynku', 'odbiorcaNrLokalu', 'odbiorcaKodPocztowy', 'odbiorcaMiasto', 'odbiorcaTelefon', 'odbiorcaEmail'] as const
+export type PoleWysylkiImportuSzkolenia = typeof polaWysylkiImportuSzkolenia[number]
+export type PoleImportuSzkolenia = keyof PolaDomenowe | 'trener' | 'limitUczestnikow' | 'liczbaUczestnikow' | PoleWysylkiImportuSzkolenia
 export type WartosciImportuSzkolenia = Partial<Record<PoleImportuSzkolenia, string>>
 export type KandydatImportuSzkolenia = { wartosc: string; fragment: string; zrodlo: string; wywnioskowany?: boolean }
 export type RozpoznanePoleSzkolenia = {
@@ -17,8 +19,14 @@ export type RozpoznanePoleSzkolenia = {
 export type WynikImportuSzkolenia = { pola: RozpoznanePoleSzkolenia[]; ostrzezenia: string[]; blokada?: string }
 
 export const etykietyImportuSzkolenia: Record<PoleImportuSzkolenia, string> = {
-  tytulSzkolenia: 'Tytuł', dataOd: 'Data początkowa', dataDo: 'Data końcowa', trener: 'Trener', formaSzkolenia: 'Tryb', miejsce: 'Miejsce', liczbaGodzin: 'Liczba godzin', rodzajGodzin: 'Rodzaj godzin', nazwaKlienta: 'Klient', limitUczestnikow: 'Maksymalna liczba uczestników', programSzkolenia: 'Program szkolenia',
+  tytulSzkolenia: 'Tytuł', dataOd: 'Data początkowa', dataDo: 'Data końcowa', trener: 'Trener', formaSzkolenia: 'Tryb', miejsce: 'Miejsce', liczbaGodzin: 'Liczba godzin', rodzajGodzin: 'Rodzaj godzin', nazwaKlienta: 'Klient', limitUczestnikow: 'Maksymalna liczba uczestników', liczbaUczestnikow: 'Liczba uczestników', programSzkolenia: 'Program szkolenia',
+  odbiorcaNazwaFirmy: 'Odbiorca paczki: firma', odbiorcaImieNazwisko: 'Odbiorca paczki: osoba', odbiorcaUlica: 'Odbiorca paczki: ulica', odbiorcaNrBudynku: 'Odbiorca paczki: numer budynku', odbiorcaNrLokalu: 'Odbiorca paczki: numer lokalu',
+  odbiorcaKodPocztowy: 'Odbiorca paczki: kod pocztowy', odbiorcaMiasto: 'Odbiorca paczki: miasto', odbiorcaTelefon: 'Odbiorca paczki: telefon', odbiorcaEmail: 'Odbiorca paczki: e-mail',
 }
+const polaOdbiorcyPaczki: ReadonlyArray<[PoleWysylkiImportuSzkolenia, 'nazwaFirmy' | 'imieNazwisko' | 'ulica' | 'nrBudynku' | 'nrLokalu' | 'kodPocztowy' | 'miasto' | 'telefon' | 'email']> = [
+  ['odbiorcaNazwaFirmy', 'nazwaFirmy'], ['odbiorcaImieNazwisko', 'imieNazwisko'], ['odbiorcaUlica', 'ulica'], ['odbiorcaNrBudynku', 'nrBudynku'], ['odbiorcaNrLokalu', 'nrLokalu'],
+  ['odbiorcaKodPocztowy', 'kodPocztowy'], ['odbiorcaMiasto', 'miasto'], ['odbiorcaTelefon', 'telefon'], ['odbiorcaEmail', 'email'],
+]
 
 export function analizujDaneSzkoleniaZMaila(tekst: string): WynikImportuSzkolenia {
   if (!tekst.trim()) throw new Error('Wklej treść wiadomości przed analizą.')
@@ -87,6 +95,11 @@ export function analizujDaneSzkoleniaZMaila(tekst: string): WynikImportuSzkoleni
     dodaj('rodzajGodzin', parsujGodzinySzkolenia(sekcja.fragment.split(':')[0]).rodzajGodzin, sekcja.fragment)
   }
   for (const sekcja of sekcje(etykietyPolMaila.rodzajGodzin)) dodaj('rodzajGodzin', parsujGodzinySzkolenia(sekcja.wartosc.split('\n')[0]).rodzajGodzin, sekcja.fragment)
+  const liczbaUczestnikow = wynikParsera.pierwszaGrupa?.liczbaUczestnikow
+  if (liczbaUczestnikow && liczbaUczestnikow > 0) {
+    const fragment = normalizujTrescMaila(tekst).split('\n').find((wiersz) => /liczba (?:uczestnik|osob)|ilosc uczestnik/.test(normalizujTekst(wiersz)) && wiersz.includes(String(liczbaUczestnikow))) ?? String(liczbaUczestnikow)
+    dodaj('liczbaUczestnikow', liczbaUczestnikow, fragment, 'Liczba uczestników w wiadomości', wynikParsera.polaNiepewne.includes('grupy.0.liczbaUczestnikow'))
+  }
   const klient = wynikParsera.daneFormularza.nazwaKlienta
   if (klient) dodaj('nazwaKlienta', klient, sekcje(etykietyPolMaila.klient)[0]?.fragment ?? klient)
   for (const sekcja of sekcje(etykietyPolMaila.uczestnicy)) {
@@ -153,6 +166,16 @@ export function analizujDaneSzkoleniaZMaila(tekst: string): WynikImportuSzkoleni
   const program = wynikParsera.daneFormularza.programSzkolenia
   if (program) dodaj('programSzkolenia', program, znajdzSekcjeMaila(normalizujTrescMaila(tekst, true), ['Program szkolenia'])[0]?.fragment ?? program)
 
+  // Odbiorca paczki pochodzi z tego samego parsera Szczegółów, bez drugiej analizy adresów.
+  const odbiorca = wynikParsera.daneFormularza.odbiorcaPaczki
+  const zrodloOdbiorcy = normalizujTrescMaila(tekst).split('\n')
+  if (odbiorca && wynikParsera.daneFormularza.wysylkaPaczkiDotyczy) for (const [pole, klucz] of polaOdbiorcyPaczki) {
+    const wartosc = odbiorca[klucz]?.trim()
+    if (!wartosc) continue
+    const fragment = zrodloOdbiorcy.find((wiersz) => wiersz.includes(wartosc)) ?? wartosc
+    dodaj(pole, wartosc, fragment, 'Dane wysyłki w wiadomości', wynikParsera.polaNiepewne.includes(`odbiorcaPaczki.${klucz}`))
+  }
+
   const pola = (Object.keys(etykietyImportuSzkolenia) as PoleImportuSzkolenia[]).map((pole): RozpoznanePoleSzkolenia => {
     const wszystkie = kandydaci.get(pole) ?? []
     const warianty = wszystkie.filter((kandydat, indeks) => wszystkie.findIndex((inny) => normalizujTekst(inny.wartosc) === normalizujTekst(kandydat.wartosc)) === indeks)
@@ -176,8 +199,9 @@ export function sprawdzWartosciImportuSzkolenia(wartosci: WartosciImportuSzkolen
     const dni = (Date.parse(wartosci.dataDo) - Date.parse(wartosci.dataOd)) / 86400000
     if (dni < 0 || dni > 365) return 'Termin musi być rosnący i obejmować najwyżej 366 dni.'
   }
-  for (const pole of ['liczbaGodzin', 'limitUczestnikow'] as const) {
-    if (wartosci[pole] && (!Number.isFinite(Number(wartosci[pole])) || Number(wartosci[pole]) <= 0 || pole === 'limitUczestnikow' && !Number.isInteger(Number(wartosci[pole])))) return 'Liczba godzin i limit uczestników muszą być dodatnimi liczbami.'
+  for (const pole of ['liczbaGodzin', 'limitUczestnikow', 'liczbaUczestnikow'] as const) {
+    if (wartosci[pole] && (!Number.isFinite(Number(wartosci[pole])) || Number(wartosci[pole]) <= 0 || pole !== 'liczbaGodzin' && !Number.isInteger(Number(wartosci[pole])))) return 'Liczba godzin i limit uczestników muszą być dodatnimi liczbami.'
   }
+  if (wartosci.odbiorcaEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wartosci.odbiorcaEmail)) return 'Podaj poprawny adres e-mail odbiorcy paczki.'
   return null
 }

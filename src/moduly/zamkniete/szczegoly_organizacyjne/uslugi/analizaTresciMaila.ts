@@ -43,6 +43,13 @@ function scalPodzieloneEtykiety(tresc: string) {
   return wynik.join('\n')
 }
 
+// Etykiety zapisane bez dwukropka („Liczba godzin 16 h”). Reguła dotyczy tylko linii bez dwukropka, by nie zmieniać zapisów z dwukropkiem.
+function uzupelnijBrakujaceDwukropki(wiersz: string) {
+  const wzorKlienta = /^Nazwa firmy\s*\/\s*dane do (?:FV|faktury)\s*:?\s*/i
+  if (wzorKlienta.test(wiersz)) return wiersz.replace(wzorKlienta, 'Nazwa klienta: ').trimEnd()
+  return wiersz.includes(':') ? wiersz : wiersz.replace(/^(Miejsce szkolenia|Liczba godzin|Liczba uczestników|Liczba osób)\s+(?!zapewnion)(?=\S)/i, '$1: ')
+}
+
 export function normalizujTekst(tekst: string) {
   return tekst
     .toLowerCase()
@@ -142,6 +149,7 @@ export function normalizujTrescMaila(tresc: string, zachowajFormatowanie = false
     .split('\n')
     .map(normalizujWierszTabeli)
     .map((wiersz) => wiersz.replace(/[^\S\n]+/g, ' ').trim().replace(/^(?:>\s*|#{1,6}\s+|[-*•–—]\s*(?=\p{L}))/gu, ''))
+    .map(uzupelnijBrakujaceDwukropki)
     .join('\n'))
 }
 export function czyWierszJestEtykieta(wiersz: string) {

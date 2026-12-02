@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { OknoDialogowe, Przycisk } from '../komponenty/ElementyInterfejsu'
-import { analizujDaneSzkoleniaZMaila, sprawdzWartosciImportuSzkolenia } from '../parsery/importDanychSzkoleniaZMaila'
+import { analizujDaneSzkoleniaZMaila, polaWysylkiImportuSzkolenia, sprawdzWartosciImportuSzkolenia } from '../parsery/importDanychSzkoleniaZMaila'
 import type { PoleImportuSzkolenia, WartosciImportuSzkolenia, WynikImportuSzkolenia } from '../parsery/importDanychSzkoleniaZMaila'
 import './importerDanychSzkoleniaZMaila.css'
 
@@ -80,7 +80,7 @@ export default function ImporterDanychSzkoleniaZMaila({ obecneWartosci, obslugiw
         <p>Zaznacz pola do zastosowania. Dane wywnioskowane i konflikty wymagają potwierdzenia. Pola informacyjne nie są zapisywane przez ten generator. {opisZastosowania}</p>
         <table className="import-szkolenia__tabela">
           <thead><tr><th scope="col">Parametr</th><th scope="col">Rozpoznana wartość</th></tr></thead>
-          <tbody>{wynik.pola.map((pole) => {
+          <tbody>{wynik.pola.filter((pole) => !(polaWysylkiImportuSzkolenia as readonly string[]).includes(pole.pole) || obslugiwanePola.includes(pole.pole)).map((pole) => {
             const czyObslugiwane = obslugiwanePola.includes(pole.pole)
             const czyPotwierdzone = potwierdzone.includes(pole.pole)
             const czyWybrane = wybrane.includes(pole.pole)
@@ -94,7 +94,7 @@ export default function ImporterDanychSzkoleniaZMaila({ obecneWartosci, obslugiw
                   : pole.pole === 'formaSzkolenia' || pole.pole === 'rodzajGodzin' ? <select aria-label={`Rozpoznane: ${pole.etykieta}`} value={wartosci[pole.pole] ?? ''} onChange={(zdarzenie) => zmienWartosc(pole.pole, zdarzenie.target.value)}>
                     <option value="">Wybierz wartość</option>
                     {(pole.pole === 'formaSzkolenia' ? ['Stacjonarne', 'Online', 'Hybrydowe'] : ['Dydaktyczne (45 min)', 'Zegarowe (60 min)']).map((wartosc) => <option key={wartosc}>{wartosc}</option>)}
-                  </select> : <input aria-label={`Rozpoznane: ${pole.etykieta}`} type={pole.pole === 'dataOd' || pole.pole === 'dataDo' ? 'date' : pole.pole === 'liczbaGodzin' || pole.pole === 'limitUczestnikow' ? 'number' : 'text'} min="0" step="any" value={wartosci[pole.pole] ?? ''} onChange={(zdarzenie) => zmienWartosc(pole.pole, zdarzenie.target.value)} />}
+                  </select> : <input aria-label={`Rozpoznane: ${pole.etykieta}`} type={pole.pole === 'dataOd' || pole.pole === 'dataDo' ? 'date' : pole.pole === 'odbiorcaEmail' ? 'email' : pole.pole === 'odbiorcaTelefon' ? 'tel' : pole.pole === 'liczbaGodzin' || pole.pole === 'limitUczestnikow' || pole.pole === 'liczbaUczestnikow' ? 'number' : 'text'} min="0" step="any" value={wartosci[pole.pole] ?? ''} onChange={(zdarzenie) => zmienWartosc(pole.pole, zdarzenie.target.value)} />}
                 <p className="import-szkolenia__status">{czyPotwierdzone ? '🟢 Potwierdzone przez użytkownika' : pole.konflikt ? '🔴 Konflikt danych' : pole.status === 'brak' ? 'Brak danych — możesz uzupełnić ręcznie' : pole.status === 'niepewne' ? '🟡 Do sprawdzenia — wartość wywnioskowana' : '🟢 Potwierdzone — jawna informacja w treści'}</p>
                 {pole.konflikt && <div className="import-szkolenia__warianty">{pole.warianty.map((wariant) => <Przycisk key={wariant.wartosc} onClick={() => zmienWartosc(pole.pole, wariant.wartosc)}>{wariant.wartosc} ({wariant.zrodlo})</Przycisk>)}</div>}
                 {pole.status === 'niepewne' && !czyPotwierdzone && wartosci[pole.pole] && <Przycisk onClick={() => zmienWartosc(pole.pole, wartosci[pole.pole] ?? '')}>Potwierdź: {pole.etykieta}</Przycisk>}

@@ -266,7 +266,7 @@ function rozpoznajOdbiorcePaczki(tresc: string) {
   const indeksKodu = wiersze.findIndex((wiersz) => /^\d{2}-\d{3}\s/.test(wiersz))
   const wierszPrzedKodem = indeksKodu > 0 && /\s\d+[a-z]?(?:\/\d+[a-z]?)?$/i.test(wiersze[indeksKodu - 1]) ? wiersze[indeksKodu - 1] : ''
   const ulica = znajdzPoEtykiecie(tresc, ['Ulica']) || adres || wiersze.find((wiersz) => /^(?:ul\.|ulica\b|al\.|aleja\b|pl\.)/i.test(wiersz)) || wierszPrzedKodem
-  const dopasowanieUlicy = ulica.match(/^(?:ul\.?\s*|ulica\s+)?(.+?)\s+(\d+[a-z]?)\s*(?:\/\s*(\d+[a-z]?))?(?:,|$)/i)
+  const dopasowanieUlicy = ulica.match(/^(?:ul\.?\s*|ulica\s+)?(.+?)\s+(\d+[a-z]?)\s*(?:\/\s*(\d+[a-z]?))?(?:[,;]|$)/i)
   if (dopasowanieUlicy) {
     dane.ulica = dopasowanieUlicy[1]
     dane.nrBudynku = dopasowanieUlicy[2]
@@ -283,6 +283,9 @@ function rozpoznajOdbiorcePaczki(tresc: string) {
   if (miasto) dane.miasto = miasto
   const kontakt = znajdzPoEtykiecie(tresc, ['Kontakt', 'Osoba kontaktowa', 'Osoba do kontaktu', 'Imię i nazwisko', 'Imię i nazwisko odbiorcy'])
   if (kontakt) dane.imieNazwisko = kontakt
+  // Osoba zapisana w jednej linii z adresem e-mail: „Dane osoby kontaktowej p. Jan Kowalski email: …”.
+  const osobaWLinii = kontakt ? '' : tresc.match(/\bosob[yaę] kontaktow\w*\s*:?\s*(?:p\.|pani?\s)?\s*(\p{Lu}[\p{L}'-]+(?:\s+\p{Lu}[\p{L}'-]+){1,2})/u)?.[1]
+  if (osobaWLinii) dane.imieNazwisko = osobaWLinii
   const indeksEtykiety = wiersze.findIndex((wiersz) => /informacj[ae] na etykiet|dopisek na etykiet/i.test(wiersz))
   if (indeksEtykiety >= 0) {
     const poDwukropku = wiersze[indeksEtykiety].split(':').slice(1).join(':').trim()
