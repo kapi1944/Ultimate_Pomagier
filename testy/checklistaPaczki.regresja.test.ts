@@ -512,9 +512,11 @@ test('wydruk grupuje aktywne pozycje kategorii i zachowuje pionową checklistę 
   assert.ok(druk.includes("formatujDateDoWydruku(paczka.parametryLogistyczne.dataWyslania) || '—'"))
   assert.doesNotMatch(druk, /parametryLogistyczne\.wysokosc|notatkiWewnetrzne/)
   assert.match(druk, /checklista-paczki__wydruk-paczka/)
-  assert.match(widok, /toLocaleLowerCase\('pl'\)/)
+  assert.match(widok, /pobierzKluczKoloruKategorii\(nazwa\)/)
+  assert.match(readFileSync(new URL('../src/moduly/dokumenty/generatory/checklisty_paczek/modelChecklistyPaczki.ts', import.meta.url), 'utf8'), /toLocaleLowerCase\('pl'\)/)
   for (const kolor of ['materialy', 'teczki', 'pakiet-crm', 'gadzety', 'inne', 'niestandardowa']) {
-    assert.ok(widok.includes('checklista-paczki__wydruk-tabela--' + kolor))
+    assert.ok(widok.includes('checklista-paczki__wydruk-tabela--${pobierzKluczKoloruKategorii'))
+    assert.ok(readFileSync(new URL('../src/moduly/dokumenty/generatory/checklisty_paczek/modelChecklistyPaczki.ts', import.meta.url), 'utf8').includes(`'${kolor}'`))
     assert.ok(style.includes('checklista-paczki__wydruk-tabela--' + kolor))
   }
   assert.doesNotMatch(style, /landscape|writing-mode: vertical|rotate\(180deg\)/)

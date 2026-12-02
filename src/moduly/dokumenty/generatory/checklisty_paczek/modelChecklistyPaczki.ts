@@ -404,6 +404,22 @@ export function formatujIloscPozycji(pozycja: PozycjaChecklisty, liczbaUczestnik
   return dodatki.length ? `${opisPodstawy} + ${dodatki.map((dodatek) => `${dodatek.wartosc} ${dodatek.opis}`.trim()).join(', ')}` : opisPodstawy
 }
 
+export type KluczKoloruKategorii = 'materialy' | 'teczki' | 'pakiet-crm' | 'gadzety' | 'inne' | 'niestandardowa'
+
+/** Jedno mapowanie nazwy kategorii na kolor, wspólne dla wydruku checklisty i etykiety w trybie kolorowym. */
+export function pobierzKluczKoloruKategorii(nazwa: string): KluczKoloruKategorii {
+  switch (nazwa.trim().toLocaleLowerCase('pl').replace(/\s+/g, ' ')) {
+    case 'materiały': return 'materialy'
+    case 'teczki':
+    case 'program':
+    case 'teczki / program': return 'teczki'
+    case 'pakiet crm': return 'pakiet-crm'
+    case 'gadżety': return 'gadzety'
+    case 'inne': return 'inne'
+    default: return 'niestandardowa'
+  }
+}
+
 export function formatujDateDoWydruku(wartosc: string) {
   const dopasowanie = /^(\d{4})-(\d{2})-(\d{2})$/.exec(wartosc)
   return dopasowanie ? `${dopasowanie[3]}.${dopasowanie[2]}.${dopasowanie[1]}` : wartosc

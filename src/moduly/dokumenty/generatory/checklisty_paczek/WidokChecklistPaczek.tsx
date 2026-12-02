@@ -12,7 +12,7 @@ import { zbudujKontekstZeSzczegolow } from '../../../../wspolne/integracje/szcze
 import ImporterDanychSzkoleniaZMaila from '../../../../wspolne/import/ImporterDanychSzkoleniaZMaila'
 import { odczytajWartosciChecklistyDoImportu, polaMailaObslugiwanePrzezChecklistePaczek, zastosujMailaDoChecklisty } from './importMailaDoChecklisty'
 import { czyMoznaImportowacDyspozycje, potwierdzIloscDyspozycji, zastosujDyspozycjeMaterialoweChecklisty } from './dyspozycjeChecklistyPaczki'
-import { normalizujLiczbeKompletow, pobierzLiczbeKompletowPaczki, pobierzPostepKompletowaniaPaczki, pobierzStanKompletowaniaPozycji, ustawPotwierdzenieKompletuPozycji, ustawStatusOperacyjnyPaczki, zmienIloscPrzygotowanaPozycji } from './modelChecklistyPaczki'
+import { pobierzKluczKoloruKategorii, normalizujLiczbeKompletow, pobierzLiczbeKompletowPaczki, pobierzPostepKompletowaniaPaczki, pobierzStanKompletowaniaPozycji, ustawPotwierdzenieKompletuPozycji, ustawStatusOperacyjnyPaczki, zmienIloscPrzygotowanaPozycji } from './modelChecklistyPaczki'
 import { normalizujDaneChecklisty, czyMoznaEksportowacCheckliste, pobierzDaneSzkoleniaChecklisty, przeniesPozycjeWObrebieKategorii, czyMoznaFinalizowacCheckliste, czyPozycjaJestAktywna, duplikujPaczkeChecklisty, formatujDateDoWydruku, formatujIloscPozycji, pobierzIloscPozycji, zastosujSzablonChecklistyPaczki, zastosujWariantMaterialowOnline, utworzBlokiSzablonuChecklistyPaczki, utworzNowaPaczkeChecklisty, utworzNowaPozycjeChecklisty, utworzSzablonChecklistyPaczki, type DaneChecklistyPaczki, type PaczkaChecklisty, type PozycjaChecklisty, type TypZalacznikaChecklisty } from './modelChecklistyPaczki'
 import { pobierzSzablonyChecklistPaczek, zapiszNowySzablonChecklisty } from './szablonyChecklistPaczek'
 import { utworzRecznaChecklistePaczki, powiazChecklisteZeSzkoleniem, odlaczChecklisteOdSzkolenia, dodajZalacznikChecklisty, otworzPonownieCheckliste, pobierzChecklistePaczki, pobierzSzczegolyDoChecklisty, ustawStatusChecklisty, zarejestrujWydrukChecklisty, zapiszChecklistePaczki, type DaneZrodlaChecklisty } from './rejestrChecklistPaczek'
@@ -242,17 +242,7 @@ function PanelKompletowania({ dokumentId, dane, zablokowana, zapisz, odswiez, mo
 }
 
 function pobierzKlaseKoloruKategorii(nazwa: string): string {
-  const nazwaZnormalizowana = nazwa.trim().toLocaleLowerCase('pl').replace(/\s+/g, ' ')
-  switch (nazwaZnormalizowana) {
-    case 'materiały': return 'checklista-paczki__wydruk-tabela--materialy'
-    case 'teczki':
-    case 'program':
-    case 'teczki / program': return 'checklista-paczki__wydruk-tabela--teczki'
-    case 'pakiet crm': return 'checklista-paczki__wydruk-tabela--pakiet-crm'
-    case 'gadżety': return 'checklista-paczki__wydruk-tabela--gadzety'
-    case 'inne': return 'checklista-paczki__wydruk-tabela--inne'
-    default: return 'checklista-paczki__wydruk-tabela--niestandardowa'
-  }
+  return `checklista-paczki__wydruk-tabela--${pobierzKluczKoloruKategorii(nazwa)}`
 }
 
 export function Druk({ obszar, dane, zasoby, blokId, tryb, ustawBlok, zmienBlok }: { obszar: RefObject<HTMLElement | null>; dane: DaneChecklistyPaczki; zasoby: Record<string, string | undefined>; blokId: string | null; tryb: boolean; ustawBlok: (id: string | null) => void; zmienBlok: (blok: DaneChecklistyPaczki['blokiSwobodne'][number]) => void }) { const szkolenie = pobierzDaneSzkoleniaChecklisty(dane); const opiekun = pobierzUzytkownika(dane.opiekunId); const uczestnicy = szkolenie.liczbaUczestnikow; const kategorie = [...dane.kategorie].sort((a, b) => a.kolejnosc - b.kolejnosc); return <section ref={obszar} aria-label="Podgląd wydruku Checklisty paczki" className="checklista-paczki__wydruk" id="wydruk-checklisty"><div className="checklista-paczki__wydruk-naglowek"><RendererSwobodnychBlokow bloki={dane.blokiSwobodne} numerStrony={1} wysokoscStronyMm={18} kontekst={{ dane, zasobyObrazow: zasoby }} trybRenderowania="roboczy" /><EdytowalnaWarstwaSwobodnychBlokow bloki={dane.blokiSwobodne} numerStrony={1} wysokoscStronyMm={18} zaznaczonyBlokId={blokId} trybEdycjiSzablonu={tryb} onZaznacz={ustawBlok} onZmienBlok={zmienBlok} /></div><h1>Checklista paczek</h1>

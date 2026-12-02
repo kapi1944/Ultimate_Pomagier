@@ -30,7 +30,7 @@ test('Import do Checklisty uzupełnia odbiorcę i klienta, zachowując pozostał
   assert.equal(po.daneOdbiorcy.kraj, 'Polska')
   assert.match(po.klient, /Wojewódzki Fundusz/)
   assert.equal(po.czyKlientNadpisany, true)
-  assert.deepEqual(po.pozycje, dane.pozycje)
+  assert.deepEqual(po.pozycje.map((p) => p.nazwa), dane.pozycje.map((p) => p.nazwa))
   assert.equal(po.szczegolyOrganizacyjneId, dane.szczegolyOrganizacyjneId)
 })
 
@@ -62,4 +62,35 @@ test('Mail od Kasi (OISW Poznań): komplet danych szkolenia i odbiorcy trafia do
   assert.equal(po.daneSzkolenia?.miejsce, 'Okręgowy Inspektorat Służby Więziennej w Poznaniu, UL. Młyńska 1, 61-729 Poznań')
   assert.equal(po.klient, 'Okręgowy Inspektorat Służby Więziennej w Poznaniu')
   assert.deepEqual({ ...po.daneOdbiorcy }, { ...po.daneOdbiorcy, nazwaFirmy: 'Okręgowy Inspektorat Służby Więziennej w Poznaniu', imieNazwisko: 'Alicja Skrzeczkowska', ulica: 'Młyńska', nrBudynku: '1', kodPocztowy: '61-729', miasto: 'Poznań', telefon: '61 856 82 76', email: 'alicja.skrzeczkowska@sw.gov.pl' })
+})
+
+test('Dyspozycje materiałowe z maila trafiają na pozycje niepowiązanej Checklisty i chronią ręczne zmiany', () => {
+  const mail = readFileSync(new URL('./fixtures/mailPaczkaOisw.txt', import.meta.url), 'utf8')
+  const wynik = analizujDaneSzkoleniaZMaila(mail)
+  const dyspozycje = wynik.pola.filter((p) => p.pole.startsWith('dyspozycja'))
+  assert.equal(dyspozycje.filter((p) => p.warianty.length).length, 5)
+  const wartosci = Object.fromEntries(wynik.pola.filter((p) => polaMailaObslugiwanePrzezChecklistePaczek.includes(p.pole) && p.warianty.length && !p.konflikt).map((p) => [p.pole, p.warianty[0].wartosc]))
+  const dane = nowaChecklista()
+  const po = zastosujMailaDoChecklisty(dane, wartosci)
+  const pozycja = (nazwa: string) => po.pozycje.find((p) => p.nazwa.toLocaleLowerCase('pl') === nazwa)!
+  const dodatkowe = pozycja('materiały dodatkowe')
+  assert.equal(dodatkowe.importDyspozycji?.rodzaj, 'materialyDodatkowe')
+  assert.equal(dodatkowe.czyOnline, false)
+  assert.match(dodatkowe.uwagiDrukowane, /Wydruk do przygotowania/)
+  assert.equal(po.szczegolyOrganizacyjneId, null)
+  assert.equal(po.migawkaZrodla, null)
+  // Ponowny import nie nadpisuje pozycji z ręcznie zmienioną dyspozycją.
+  const reczna = { ...po, pozycje: po.pozycje.map((p) => p.id === dodatkowe.id ? { ...p, czyOnline: true } : p) }
+  assert.equal(zastosujMailaDoChecklisty(reczna, wartosci).pozycje.find((p) => p.id === dodatkowe.id)!.czyOnline, true)
+  // Zapisana wersja wydruku blokuje zastosowanie dyspozycji komunikatem.
+  const zWydrukiem = { ...dane, wersjeWydruku: [{ wersja: 1, identyfikator: 'x', odciskTresci: 'x', utworzono: '2026-12-01', autorId: null }] }
+  assert.throws(() => zastosujMailaDoChecklisty(zWydrukiem, wartosci), /wersję wydruku/)
+})
+
+test('Kolory kategorii: wspólne mapowanie dla checklisty i etykiety kolorowej', async () => {
+  const { pobierzKluczKoloruKategorii } = await import('../src/moduly/dokumenty/generatory/checklisty_paczek/modelChecklistyPaczki.ts')
+  const { oznaczGrupyKategorii } = await import('../src/moduly/dokumenty/generatory/checklisty_paczek/modelEtykietyPaczki.ts')
+  assert.deepEqual(['Materiały', 'Teczki', 'Pakiet CRM', 'Gadżety', 'Inne', 'Coś'].map(pobierzKluczKoloruKategorii), ['materialy', 'teczki', 'pakiet-crm', 'gadzety', 'inne', 'niestandardowa'])
+  const wiersze = oznaczGrupyKategorii([{ id: '1', nazwa: 'A' }, { id: '2', nazwa: 'B' }], (p) => p.id === '1' ? 'Teczki' : 'Gadżety')
+  assert.deepEqual(wiersze.map((w) => w.kluczKoloruKategorii), ['teczki', 'gadzety'])
 })

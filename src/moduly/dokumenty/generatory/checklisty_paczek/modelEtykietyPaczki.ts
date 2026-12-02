@@ -1,6 +1,6 @@
 import { pobierzLogoOrganizatora } from '../../../../wspolne/dokumenty/logoOrganizatora'
 import { zbudujKontekstZeSzczegolow } from '../../../../wspolne/integracje/szczegolyDoDokumentow/zbudujKontekstZeSzczegolow'
-import { czyPozycjaJestAktywna, formatujDateDoWydruku, pobierzDaneSzkoleniaChecklisty, pobierzIloscPozycji } from './modelChecklistyPaczki'
+import { czyPozycjaJestAktywna, pobierzKluczKoloruKategorii, formatujDateDoWydruku, pobierzDaneSzkoleniaChecklisty, pobierzIloscPozycji } from './modelChecklistyPaczki'
 import type { DokumentChecklistyPaczki, SzczegolyDoChecklisty } from './rejestrChecklistPaczek'
 import { normalizujUstawieniaEtykiety, pobierzKategorieMaterialuUniwersalnego } from './ustawieniaEtykietyPaczki'
 
@@ -39,7 +39,7 @@ export function oznaczGrupyKategorii<Pozycja extends { id: string; nazwa: string
     const obecna = kategoria(pozycja)
     const czyPoczatek = !pozycja.czyUkryta && obecna !== poprzednia
     if (czyPoczatek) { indeksGrupy++; poprzednia = obecna }
-    return { ...pozycja, kategoria: obecna, odcienKategorii: Math.max(0, indeksGrupy) % 2 as 0 | 1, czyPoczatekKategorii: czyPoczatek && indeksGrupy > 0 }
+    return { ...pozycja, kategoria: obecna, odcienKategorii: Math.max(0, indeksGrupy) % 2 as 0 | 1, kluczKoloruKategorii: pobierzKluczKoloruKategorii(obecna), czyPoczatekKategorii: czyPoczatek && indeksGrupy > 0 }
   })
 }
 

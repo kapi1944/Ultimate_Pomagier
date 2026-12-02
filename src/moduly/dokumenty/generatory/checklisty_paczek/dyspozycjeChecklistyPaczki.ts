@@ -1,4 +1,4 @@
-import type { DyspozycjaMaterialowa, RodzajDyspozycjiMaterialowej } from '../../../zamkniete/szczegoly_organizacyjne/typy'
+import type { DyspozycjaMaterialowa, DyspozycjeMaterialowe, RodzajDyspozycjiMaterialowej } from '../../../zamkniete/szczegoly_organizacyjne/typy'
 import {
   pobierzLiczbeKompletowPaczki,
   pobierzDaneSzkoleniaChecklisty, pobierzIloscPozycji,
@@ -44,12 +44,28 @@ export function czyMoznaImportowacDyspozycje(dane: DaneChecklistyPaczki) {
   return ['KOPIA_ROBOCZA', 'GOTOWA_DO_WYDRUKU'].includes(dane.statusChecklisty) && dane.wersjeWydruku.length === 0
 }
 
+export type ZrodloDyspozycjiChecklisty = Pick<MigawkaZrodlaChecklisty, 'dyspozycjeMaterialowe' | 'grupaId' | 'szczegolyOrganizacyjneId'>
+
 export function zastosujDyspozycjeMaterialoweChecklisty(
   dane: DaneChecklistyPaczki, migawka: MigawkaZrodlaChecklisty,
   opcje: { paczkaId?: string; pozycjeZeZgoda?: string[] } = {},
 ): { dane: DaneChecklistyPaczki; porownania: PorownanieDyspozycjiChecklisty[] } {
   if (!czyMoznaImportowacDyspozycje(dane) || dane.grupaId !== migawka.grupaId
     || dane.szczegolyOrganizacyjneId !== migawka.szczegolyOrganizacyjneId) return { dane, porownania: [] }
+  return zastosujDyspozycjeZeZrodla(dane, migawka, opcje)
+}
+
+// Dyspozycje z wiadomości e-mail dla Checklisty niepowiązanej ze Szczegółami: ta sama logika
+// porównania i ochrony ręcznych zmian, bez tworzenia powiązania ze szkoleniem.
+export function zastosujDyspozycjeZMailaDoChecklisty(dane: DaneChecklistyPaczki, dyspozycje: DyspozycjeMaterialowe) {
+  if (!czyMoznaImportowacDyspozycje(dane)) return { dane, porownania: [] as PorownanieDyspozycjiChecklisty[] }
+  return zastosujDyspozycjeZeZrodla(dane, { dyspozycjeMaterialowe: dyspozycje, grupaId: dane.grupaId ?? '', szczegolyOrganizacyjneId: dane.szczegolyOrganizacyjneId ?? '' })
+}
+
+function zastosujDyspozycjeZeZrodla(
+  dane: DaneChecklistyPaczki, migawka: ZrodloDyspozycjiChecklisty,
+  opcje: { paczkaId?: string; pozycjeZeZgoda?: string[] } = {},
+): { dane: DaneChecklistyPaczki; porownania: PorownanieDyspozycjiChecklisty[] } {
   const porownania: PorownanieDyspozycjiChecklisty[] = []
   const uczestnicy = pobierzDaneSzkoleniaChecklisty(dane).liczbaUczestnikow
   const dni = new Set(pobierzDaneSzkoleniaChecklisty(dane).terminy).size

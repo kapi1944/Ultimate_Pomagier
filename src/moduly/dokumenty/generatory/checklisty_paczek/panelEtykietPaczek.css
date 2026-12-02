@@ -75,6 +75,12 @@
 .etykieta-paczki[data-tryb="kolorowy"] { --tlo-kategorii: #eaf1fa; --tlo-kontroli-kategorii: #c7d8ee; }
 .etykieta-paczki__pozycja[data-odcien-kategorii="1"] > td { background: var(--tlo-kategorii); }
 .etykieta-paczki__pozycja[data-odcien-kategorii="1"] > td:first-child { background: var(--tlo-kontroli-kategorii); }
+/* Tryb kolorowy: kolory kategorii jak na starej checklisty (Materiały, Teczki, Pakiet CRM, Gadżety, Inne). */
+.etykieta-paczki[data-tryb="kolorowy"] .etykieta-paczki__pozycja[data-kolor-kategorii="materialy"] > td { background: #dce6f2; }
+.etykieta-paczki[data-tryb="kolorowy"] .etykieta-paczki__pozycja[data-kolor-kategorii="teczki"] > td { background: #fff2cc; }
+.etykieta-paczki[data-tryb="kolorowy"] .etykieta-paczki__pozycja[data-kolor-kategorii="pakiet-crm"] > td { background: #e2efda; }
+.etykieta-paczki[data-tryb="kolorowy"] .etykieta-paczki__pozycja[data-kolor-kategorii="gadzety"] > td { background: #fce4d6; }
+.etykieta-paczki[data-tryb="kolorowy"] .etykieta-paczki__pozycja[data-kolor-kategorii="inne"] > td { background: #f8cbad; }
 .etykieta-paczki__pozycja[data-poczatek-kategorii] > td { border-top: .35mm solid #000; }
 .etykieta-paczki__pozycja small { display: block; font-size: 7.5pt; }
 .etykieta-paczki__stopka { margin-top: auto; text-align: center; font-size: 7pt; }

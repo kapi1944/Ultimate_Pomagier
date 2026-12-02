@@ -4,7 +4,7 @@ import type { DaneFormularza, GrupaSzkoleniowa, StatusPolaImportu } from '../../
 
 type PolaDomenowe = Pick<DaneFormularza, 'tytulSzkolenia' | 'nazwaKlienta' | 'programSzkolenia'> & Pick<GrupaSzkoleniowa, 'dataOd' | 'dataDo' | 'miejsce' | 'formaSzkolenia' | 'liczbaGodzin' | 'rodzajGodzin'>
 // Tekstowy staging służy weryfikacji; nie jest drugim modelem zapisywanego szkolenia.
-export const polaWysylkiImportuSzkolenia = ['odbiorcaNazwaFirmy', 'odbiorcaImieNazwisko', 'odbiorcaUlica', 'odbiorcaNrBudynku', 'odbiorcaNrLokalu', 'odbiorcaKodPocztowy', 'odbiorcaMiasto', 'odbiorcaTelefon', 'odbiorcaEmail'] as const
+export const polaWysylkiImportuSzkolenia = ['odbiorcaNazwaFirmy', 'odbiorcaImieNazwisko', 'odbiorcaUlica', 'odbiorcaNrBudynku', 'odbiorcaNrLokalu', 'odbiorcaKodPocztowy', 'odbiorcaMiasto', 'odbiorcaTelefon', 'odbiorcaEmail', 'dyspozycjaMaterialySzkoleniowe', 'dyspozycjaCertyfikaty', 'dyspozycjaListaObecnosci', 'dyspozycjaMaterialyDodatkowe', 'dyspozycjaAnkiety'] as const
 export type PoleWysylkiImportuSzkolenia = typeof polaWysylkiImportuSzkolenia[number]
 export type PoleImportuSzkolenia = keyof PolaDomenowe | 'trener' | 'limitUczestnikow' | 'liczbaUczestnikow' | PoleWysylkiImportuSzkolenia
 export type WartosciImportuSzkolenia = Partial<Record<PoleImportuSzkolenia, string>>
@@ -22,7 +22,9 @@ export const etykietyImportuSzkolenia: Record<PoleImportuSzkolenia, string> = {
   tytulSzkolenia: 'Tytuł', dataOd: 'Data początkowa', dataDo: 'Data końcowa', trener: 'Trener', formaSzkolenia: 'Tryb', miejsce: 'Miejsce', liczbaGodzin: 'Liczba godzin', rodzajGodzin: 'Rodzaj godzin', nazwaKlienta: 'Klient', limitUczestnikow: 'Maksymalna liczba uczestników', liczbaUczestnikow: 'Liczba uczestników', programSzkolenia: 'Program szkolenia',
   odbiorcaNazwaFirmy: 'Odbiorca paczki: firma', odbiorcaImieNazwisko: 'Odbiorca paczki: osoba', odbiorcaUlica: 'Odbiorca paczki: ulica', odbiorcaNrBudynku: 'Odbiorca paczki: numer budynku', odbiorcaNrLokalu: 'Odbiorca paczki: numer lokalu',
   odbiorcaKodPocztowy: 'Odbiorca paczki: kod pocztowy', odbiorcaMiasto: 'Odbiorca paczki: miasto', odbiorcaTelefon: 'Odbiorca paczki: telefon', odbiorcaEmail: 'Odbiorca paczki: e-mail',
+  dyspozycjaMaterialySzkoleniowe: 'Materiały szkoleniowe (dyspozycja)', dyspozycjaCertyfikaty: 'Certyfikaty (dyspozycja)', dyspozycjaListaObecnosci: 'Lista obecności (dyspozycja)', dyspozycjaMaterialyDodatkowe: 'Materiały dodatkowe (dyspozycja)', dyspozycjaAnkiety: 'Ankiety (dyspozycja)',
 }
+export const polaDyspozycjiImportu = [['dyspozycjaMaterialySzkoleniowe', 'materialySzkoleniowe'], ['dyspozycjaCertyfikaty', 'certyfikaty'], ['dyspozycjaListaObecnosci', 'listaObecnosci'], ['dyspozycjaMaterialyDodatkowe', 'materialyDodatkowe'], ['dyspozycjaAnkiety', 'ankiety']] as const
 const polaOdbiorcyPaczki: ReadonlyArray<[PoleWysylkiImportuSzkolenia, 'nazwaFirmy' | 'imieNazwisko' | 'ulica' | 'nrBudynku' | 'nrLokalu' | 'kodPocztowy' | 'miasto' | 'telefon' | 'email']> = [
   ['odbiorcaNazwaFirmy', 'nazwaFirmy'], ['odbiorcaImieNazwisko', 'imieNazwisko'], ['odbiorcaUlica', 'ulica'], ['odbiorcaNrBudynku', 'nrBudynku'], ['odbiorcaNrLokalu', 'nrLokalu'],
   ['odbiorcaKodPocztowy', 'kodPocztowy'], ['odbiorcaMiasto', 'miasto'], ['odbiorcaTelefon', 'telefon'], ['odbiorcaEmail', 'email'],
@@ -174,6 +176,12 @@ export function analizujDaneSzkoleniaZMaila(tekst: string): WynikImportuSzkoleni
     if (!wartosc) continue
     const fragment = zrodloOdbiorcy.find((wiersz) => wiersz.includes(wartosc)) ?? wartosc
     dodaj(pole, wartosc, fragment, 'Dane wysyłki w wiadomości', wynikParsera.polaNiepewne.includes(`odbiorcaPaczki.${klucz}`))
+  }
+
+  const dyspozycje = wynikParsera.daneFormularza.dyspozycjeMaterialowe
+  if (dyspozycje) for (const [pole, rodzaj] of polaDyspozycjiImportu) {
+    const dyspozycja = dyspozycje[rodzaj]
+    if (dyspozycja) dodaj(pole, dyspozycja.tekstZrodlowy, zrodloOdbiorcy.find((wiersz) => wiersz.includes(dyspozycja.tekstZrodlowy)) ?? dyspozycja.tekstZrodlowy, 'Dyspozycja materiałowa w wiadomości', dyspozycja.status === 'niepewne')
   }
 
   const pola = (Object.keys(etykietyImportuSzkolenia) as PoleImportuSzkolenia[]).map((pole): RozpoznanePoleSzkolenia => {

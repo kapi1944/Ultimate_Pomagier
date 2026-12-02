@@ -217,7 +217,7 @@ const etykietyDyspozycji: Record<RodzajDyspozycjiMaterialowej, string[]> = {
   ankiety: ['Ankiety', 'Ankieta', 'Ankiety ewaluacyjne', 'Ank.'],
 }
 
-function parsujDyspozycje(wartosc: string, nazwaKlienta = ''): DyspozycjaMaterialowa {
+export function parsujDyspozycje(wartosc: string, nazwaKlienta = ''): DyspozycjaMaterialowa {
   const tekst = normalizujTekst(wartosc)
   const dyspozycja: DyspozycjaMaterialowa = { tekstZrodlowy: wartosc, status: 'zaimportowane' }
   const czyOnline = /\bon[ -]?line\b|elektroniczn|cyfrow|\bpdf\b|e-?mail/.test(tekst)
