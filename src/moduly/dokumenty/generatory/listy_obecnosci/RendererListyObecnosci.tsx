@@ -1,3 +1,4 @@
+import { zapobiegajSierotomWTytule } from '../../../../wspolne/dokumenty/typografiaTytulu'
 import { useEffect, useRef, useState } from 'react'
 import { TrescStopkiOrganizatora } from '../../../../wspolne/dokumenty/TrescStopkiOrganizatora'
 import { tekstyStopekOrganizatorow } from '../../../../wspolne/dokumenty/tekstyStopekOrganizatorow'
@@ -55,7 +56,7 @@ export default function RendererListyObecnosci({ dane: daneZrodlowe, czyPokazacK
   return <div className="lista-obecnosci-a4__dokument" ref={dokumentRef}>{bladPrzepelnienia && <p role="alert" data-pomin-w-eksporcie>{bladPrzepelnienia}</p>}{strony.map((strona, indeksStrony) => <section className="lista-obecnosci-a4" data-strona-dokumentu key={`${strona.dataPodpisu ?? 'wszystkie'}-${indeksStrony}`}>
     {indeksStrony === 0 && <NaglowekListy dane={dane} />}<RendererSwobodnychBlokow bloki={dane.blokiSwobodne} numerStrony={indeksStrony + 1} kontekst={kontekst} trybRenderowania="roboczy" />{onZaznaczBlok && onZmienBlok && <EdytowalnaWarstwaSwobodnychBlokow bloki={dane.blokiSwobodne} numerStrony={indeksStrony + 1} zaznaczonyBlokId={zaznaczonyBlokId} trybEdycjiSzablonu={trybEdycjiSzablonu} onZaznacz={onZaznaczBlok} onZmienBlok={onZmienBlok} />}
     {czyPokazacKontury && <div className="generator-list-obecnosci__kontury" data-pomin-w-eksporcie aria-hidden="true">{dane.blokiSwobodne.filter((blok) => czyBlokWidocznyNaStronie(blok, indeksStrony + 1)).map((blok) => <div key={blok.id} data-kontur-bloku={blok.id} style={{ left: (blok.xMm * 100 / 210) + '%', top: (blok.yMm * 100 / 297) + '%', width: (blok.szerokoscMm * 100 / 210) + '%', height: (blok.wysokoscMm * 100 / 297) + '%' }} />)}</div>}
-    {indeksStrony > 0 && <header className="lista-obecnosci-a4__naglowek-kontynuacji"><strong>Lista obecności — {dane.tytulSzkolenia}</strong>{strona.dataPodpisu && <span>{strona.dataPodpisu}</span>}</header>}
+    {indeksStrony > 0 && <header className="lista-obecnosci-a4__naglowek-kontynuacji"><strong>Lista obecności — {zapobiegajSierotomWTytule(dane.tytulSzkolenia)}</strong>{strona.dataPodpisu && <span>{strona.dataPodpisu}</span>}</header>}
     <TabelaListy dane={{ ...dane, daty: strona.datyPodpisow }} dataPodpisu={strona.dataPodpisu} indeksPierwszegoWiersza={strona.indeksPierwszegoWiersza} uczestnicy={strona.uczestnicy} /><PodpisyOdpowiedzialnych dane={dane} />
     <footer className="lista-obecnosci-a4__stopka"><TrescStopkiOrganizatora tekst={tekstyStopekOrganizatorow[dane.organizator]} czyKolorowac={dane.czyAkcentowacNazweOrganizatoraWStopce} /></footer>
   </section>)}</div>

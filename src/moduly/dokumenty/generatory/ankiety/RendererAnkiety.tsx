@@ -1,3 +1,4 @@
+import { zapobiegajSierotomWTytule } from '../../../../wspolne/dokumenty/typografiaTytulu'
 import type { ReactNode } from 'react'
 import { pobierzLogoOrganizatora } from '../../../../wspolne/dokumenty/logoOrganizatora'
 import { EdytowalnaWarstwaSwobodnychBlokow } from '../../../../wspolne/dokumenty/EdytorSwobodnychBlokow'
@@ -15,8 +16,8 @@ function WierszDanych({ etykieta, children, wyrozniony = false }: { etykieta: st
 
 function DaneSzkolenia({ dane, nowoczesne = false }: { dane: DaneAnkiety; nowoczesne?: boolean }) {
   const dataIMiejsce = [dane.miejsce, formatujZakresDatAnkiety(dane.dataOd, dane.dataDo)].filter(Boolean).join(', ')
-  if (nowoczesne) return <section className="ankieta-nowoczesna__dane" aria-label="Dane szkolenia"><div className="ankieta-nowoczesna__tytul-szkolenia"><span>Szkolenie</span><strong>{dane.tytulSzkolenia || '\u00a0'}</strong></div><dl><div><dt>Termin i miejsce</dt><dd>{dataIMiejsce || '\u00a0'}</dd></div><div><dt>Prowadzący</dt><dd>{dane.trener || '\u00a0'}</dd></div><div><dt>Organizator</dt><dd>{nazwyOrganizatorowAnkiety[dane.organizator]}</dd></div>{dane.nazwaGrupy && <div><dt>Grupa</dt><dd>{dane.nazwaGrupy}</dd></div>}</dl></section>
-  return <section className="ankieta-a4__dane-szkolenia" aria-label="Dane szkolenia"><WierszDanych etykieta="Tytuł szkolenia" wyrozniony>{dane.tytulSzkolenia}</WierszDanych><WierszDanych etykieta="Data i miejsce szkolenia" wyrozniony>{dataIMiejsce}</WierszDanych><WierszDanych etykieta="Organizator szkolenia">{nazwyOrganizatorowAnkiety[dane.organizator]}</WierszDanych><WierszDanych etykieta="Ekspert prowadzący szkolenie">{dane.trener}</WierszDanych>{dane.nazwaGrupy && <WierszDanych etykieta="Grupa">{dane.nazwaGrupy}</WierszDanych>}</section>
+  if (nowoczesne) return <section className="ankieta-nowoczesna__dane" aria-label="Dane szkolenia"><div className="ankieta-nowoczesna__tytul-szkolenia"><span>Szkolenie</span><strong>{zapobiegajSierotomWTytule(dane.tytulSzkolenia) || '\u00a0'}</strong></div><dl><div><dt>Termin i miejsce</dt><dd>{dataIMiejsce || '\u00a0'}</dd></div><div><dt>Prowadzący</dt><dd>{dane.trener || '\u00a0'}</dd></div><div><dt>Organizator</dt><dd>{nazwyOrganizatorowAnkiety[dane.organizator]}</dd></div>{dane.nazwaGrupy && <div><dt>Grupa</dt><dd>{dane.nazwaGrupy}</dd></div>}</dl></section>
+  return <section className="ankieta-a4__dane-szkolenia" aria-label="Dane szkolenia"><WierszDanych etykieta="Tytuł szkolenia" wyrozniony>{zapobiegajSierotomWTytule(dane.tytulSzkolenia)}</WierszDanych><WierszDanych etykieta="Data i miejsce szkolenia" wyrozniony>{dataIMiejsce}</WierszDanych><WierszDanych etykieta="Organizator szkolenia">{nazwyOrganizatorowAnkiety[dane.organizator]}</WierszDanych><WierszDanych etykieta="Ekspert prowadzący szkolenie">{dane.trener}</WierszDanych>{dane.nazwaGrupy && <WierszDanych etykieta="Grupa">{dane.nazwaGrupy}</WierszDanych>}</section>
 }
 
 function NaglowkiSkali({ pytanie }: { pytanie: PytanieAnkiety }) {

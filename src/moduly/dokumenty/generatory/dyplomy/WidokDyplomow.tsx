@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ChangeEvent } from 'react'
 import { ListaPodpowiedziMiejscowosci } from '../../../../kartoteki/lokalizacje/ListaPodpowiedziMiejscowosci'
 import type { TrybTytuluDyplomu } from '../../../../wspolne/dokumenty/typyDokumentu'
+import { zapobiegajSierotomWTytule } from '../../../../wspolne/dokumenty/typografiaTytulu'
 import AkcjeEksportuPdf from '../../../../wspolne/dokumenty/AkcjeEksportuPdf'
 import { zapiszDokumentRoboczyGeneratora } from '../../../../wspolne/dokumenty/zapisDokumentuGeneratora'
 import { pobierzSzczegolyDoGeneratorow, zbudujKontekstZeSzczegolow } from '../../../../wspolne/integracje/szczegolyDoDokumentow'
@@ -412,7 +413,7 @@ function oczyscTytulSzkolenia(tytul: string) {
 function formatujTytulSzkolenia(tytul: string) {
   const czystyTytul = oczyscTytulSzkolenia(tytul)
 
-  return czystyTytul ? `"${czystyTytul}"` : '"Tytuł szkolenia"'
+  return czystyTytul ? `"${zapobiegajSierotomWTytule(czystyTytul)}"` : '"Tytuł szkolenia"'
 }
 
 function pobierzBlokiNumeruRejestru(wartosc: string): BlokNumeruRejestru[] {

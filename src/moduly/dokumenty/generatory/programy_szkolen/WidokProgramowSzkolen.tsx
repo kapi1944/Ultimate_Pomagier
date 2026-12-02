@@ -38,6 +38,7 @@ import { pobierzDocxProgramu } from './eksportDocxProgramu'
 import { importujDocxProgramu } from './adapterDocxProgramu'
 import { importujPdfProgramu } from './adapterPdfProgramu'
 import { pobierzTytulDokumentuProgramu } from './tytulDokumentuProgramu'
+import { zapobiegajSierotomWTytule } from '../../../../wspolne/dokumenty/typografiaTytulu'
 import RendererStronProgramu from './RendererStronProgramu'
 import { utworzKontekstSwobodnychBlokowProgramu } from './adapterSwobodnychBlokowProgramu'
 import logotypSemper from './zasoby/logotyp-semper.png'
@@ -1077,7 +1078,7 @@ function pobierzKolorAkcentu(ustawienia: UstawieniaProgramu) {
 }
 
 function formatujTytulSzkolenia(tytul: string, formatCudzyslowu: FormatCudzyslowu) {
-  const tekst = tytul.trim()
+  const tekst = zapobiegajSierotomWTytule(tytul.trim())
 
   if (!tekst || formatCudzyslowu === 'brak') {
     return tekst

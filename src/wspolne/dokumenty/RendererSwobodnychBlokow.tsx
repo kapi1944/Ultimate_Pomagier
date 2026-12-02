@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { czyPoleTytuluSzkolenia, zapobiegajSierotomWTytule } from './typografiaTytulu'
 import type { TrybRenderowaniaDokumentu } from './trybRenderowaniaDokumentu'
 import {
   czyBlokWidocznyNaStronie,
@@ -40,6 +41,11 @@ function pobierzStylPolozenia(blok: BlokSwobodnyDokumentu, szerokoscStronyMm: nu
   }
 }
 
+function pobierzTekstBlokuDoWyswietlenia(blok: Parameters<typeof pobierzTekstBloku>[0], kontekst: KontekstSwobodnychBlokow) {
+  const tekst = pobierzTekstBloku(blok, kontekst)
+  return blok.dane.zrodlo.rodzaj !== 'statyczne' && czyPoleTytuluSzkolenia(blok.dane.zrodlo.sciezka) ? zapobiegajSierotomWTytule(tekst) : tekst
+}
+
 export default function RendererSwobodnychBlokow({ bloki, numerStrony, kontekst, trybRenderowania, szerokoscStronyMm = 210, wysokoscStronyMm = 297, styleBlokow }: WlasciwosciRendereraSwobodnychBlokow) {
   return bloki.filter((blok) => czyBlokWidocznyNaStronie(blok, numerStrony)).map((blok) => {
     const stylPolozenia = pobierzStylPolozenia(blok, szerokoscStronyMm, wysokoscStronyMm)
@@ -66,7 +72,7 @@ export default function RendererSwobodnychBlokow({ bloki, numerStrony, kontekst,
             ...styleBlokow?.[blok.id],
           }}
         >
-          {pobierzTekstBloku(blok, kontekst)}
+          {pobierzTekstBlokuDoWyswietlenia(blok, kontekst)}
         </div>
       )
     }
