@@ -19,9 +19,21 @@ export type UstawieniaEtykiety = {
   szablon: string
 }
 
+const dodatkoweMaterialyUniwersalne = [['Program szkolenia', 'Teczki'], ['Materiały promocyjne', 'Gadżety']] as const
+
+/** Kategoria materiału etykiety uniwersalnej wynika ze wspólnego katalogu; własne materiały nie mają kategorii. */
+export function pobierzKategorieMaterialuUniwersalnego(nazwa: string) {
+  const kategorie = utworzKategorieDomyslne()
+  const katalog = new Map<string, string>([
+    ...utworzPozycjeDomyslne(kategorie, false).map((pozycja) => [pozycja.nazwa, kategorie.find((kategoria) => kategoria.id === pozycja.kategoriaId)?.nazwa ?? ''] as const),
+    ...dodatkoweMaterialyUniwersalne,
+  ])
+  return katalog.get(nazwa.trim()) ?? ''
+}
+
 export function utworzUstawieniaEtykiety(rodzaj: RodzajEtykiety = 'szkoleniowa'): UstawieniaEtykiety {
   // Nazwy podstawowych materiałów pochodzą z tego samego katalogu co checklista.
-  const nazwy = [...utworzPozycjeDomyslne(utworzKategorieDomyslne(), false).map((pozycja) => pozycja.nazwa), 'Program szkolenia', 'Materiały promocyjne']
+  const nazwy = [...utworzPozycjeDomyslne(utworzKategorieDomyslne(), false).map((pozycja) => pozycja.nazwa), ...dodatkoweMaterialyUniwersalne.map(([nazwa]) => nazwa)]
   return {
     rodzaj, dopasowanie: 'automatyczne', tryb: 'termiczny', wymiary: { szerokosc: 100, wysokosc: 150 },
     pola: { logo: true, numer: true, kod: true, tytul: true, termin: false, grupa: false, uczestnicy: false, miejsce: false, trenerzy: false, uwagi: false },
@@ -39,6 +51,8 @@ export function normalizujUstawieniaEtykiety(wartosc: unknown): UstawieniaEtykie
   const identyfikatory = new Set<string>()
   const pozycje = Array.isArray(zapis.pozycjeUniwersalne) ? zapis.pozycjeUniwersalne.flatMap((pozycja) => {
     if (!pozycja || typeof pozycja.id !== 'string' || !pozycja.id || identyfikatory.has(pozycja.id) || typeof pozycja.nazwa !== 'string') return []
+    // Migracja katalogu: domyślna pozycja „Prezentacje” została zastąpiona przez podręczniki.
+    if (pozycja.id === 'material-uniwersalny-0' && pozycja.nazwa === 'Prezentacje') return []
     identyfikatory.add(pozycja.id)
     return [{ id: pozycja.id, nazwa: pozycja.nazwa, czyUkryta: pozycja.czyUkryta === true,
       ilosc: typeof pozycja.ilosc === 'number' && Number.isSafeInteger(pozycja.ilosc) && pozycja.ilosc >= 0 ? pozycja.ilosc : null }]

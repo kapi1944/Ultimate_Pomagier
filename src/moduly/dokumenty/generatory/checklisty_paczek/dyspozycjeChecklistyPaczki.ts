@@ -1,5 +1,6 @@
 import type { DyspozycjaMaterialowa, RodzajDyspozycjiMaterialowej } from '../../../zamkniete/szczegoly_organizacyjne/typy'
 import {
+  pobierzLiczbeKompletowPaczki,
   pobierzDaneSzkoleniaChecklisty, pobierzIloscPozycji,
   type DaneChecklistyPaczki, type MigawkaZrodlaChecklisty, type PolaDyspozycjiChecklisty,
   type PorownanieDyspozycjiChecklisty, type PozycjaChecklisty,
@@ -63,7 +64,7 @@ export function zastosujDyspozycjeMaterialoweChecklisty(
     const proponowane = zaproponujPola(rodzaj, dyspozycja) ?? przed
     const czyDruk = !proponowane.czyOnline && !proponowane.czyNieDotyczy && dyspozycja.formaPrzekazania === 'papierowa'
     const czyIloscZatwierdzona = pozycja.nadpisanieReczne !== null
-    const propozycjaIlosci = czyDruk && !czyIloscZatwierdzona ? pobierzIloscPozycji({ ...pozycja, ...proponowane }, uczestnicy, dni).koncowa : null
+    const propozycjaIlosci = czyDruk && !czyIloscZatwierdzona ? pobierzIloscPozycji({ ...pozycja, ...proponowane }, pobierzLiczbeKompletowPaczki(dane, pozycja.paczkaId, uczestnicy), dni).koncowa : null
     const czyIloscWymagaPotwierdzenia = czyDruk && !czyIloscZatwierdzona
     if (czyIloscWymagaPotwierdzenia) proponowane.uwagiDrukowane += ` Propozycja ilości: ${propozycjaIlosci} egz. — wymaga potwierdzenia.`
     const czyZmienionoRecznie = JSON.stringify({ ...przed, uwagiDrukowane: '' }) !== JSON.stringify({ ...ostatnie, uwagiDrukowane: '' })
@@ -93,7 +94,7 @@ export function potwierdzIloscDyspozycji(dane: DaneChecklistyPaczki, pozycjaId: 
     const paczka = dane.paczki.find((obecna) => obecna.id === pozycja.paczkaId)
     if (pozycja.id !== pozycjaId || !importDyspozycji?.czyIloscWymagaPotwierdzenia || importDyspozycji.czyKonfliktReczny
       || !paczka || ['GOTOWA', 'WYSŁANA'].includes(paczka.statusOperacyjny)) return pozycja
-    const ilosc = pobierzIloscPozycji(pozycja, pobierzDaneSzkoleniaChecklisty(dane).liczbaUczestnikow, new Set(pobierzDaneSzkoleniaChecklisty(dane).terminy).size).koncowa
+    const ilosc = pobierzIloscPozycji(pozycja, pobierzLiczbeKompletowPaczki(dane, pozycja.paczkaId), new Set(pobierzDaneSzkoleniaChecklisty(dane).terminy).size).koncowa
     if (ilosc <= 0) return pozycja
     const uwagiDrukowane = pozycja.uwagiDrukowane === importDyspozycji.ostatnieWartosciAutomatyczne.uwagiDrukowane
       ? pozycja.uwagiDrukowane.replace(/ Propozycja ilości: .*$/, '') : pozycja.uwagiDrukowane

@@ -82,6 +82,8 @@ export type PaczkaChecklisty = {
   nazwa: string
   kolejnosc: number
   statusOperacyjny: StatusOperacyjnyPaczki
+  /** Liczba kompletów wysyłanych w paczce; null oznacza liczbę uczestników szkolenia. */
+  liczbaKompletow: number | null
   parametryLogistyczne: ParametryLogistycznePaczki
 }
 
@@ -239,7 +241,12 @@ export type DaneChecklistyPaczki = {
   prosbyOWeryfikacje: ProsbaOWeryfikacje[]
   blokiSwobodne: BlokSwobodnyDokumentu[]
   wersjaSchematuBlokow: typeof WERSJA_SCHEMATU_SWOBODNYCH_BLOKOW
+  /** Wersja katalogu domyślnych pozycji; brak oznacza zapis sprzed usunięcia pozycji „Prezentacje”. */
+  wersjaKataloguPozycji?: number
 }
+
+/** 2: „Prezentacje” usunięte z katalogu — są drukowane i oprawiane jako podręczniki. */
+export const WERSJA_KATALOGU_POZYCJI_CHECKLISTY = 2
 
 export function utworzBlokiSzablonuChecklistyPaczki(): BlokSwobodnyDokumentu[] {
   const podstawa = (id: string, nazwa: string, xMm: number, yMm: number, szerokoscMm: number, wysokoscMm: number) => ({ id, nazwa, rola: 'element_staly_szablonu' as const, pochodzenie: 'szablon' as const, zablokowany: false, xMm, yMm, szerokoscMm, wysokoscMm, przypisanieDoStrony: { rodzaj: 'pierwsza' as const }, widoczny: true, indeksWarstwy: 8 })
@@ -323,10 +330,9 @@ export function utworzPozycjeDomyslne(kategorie: KategoriaChecklisty[], wariantO
   })
 
   return [
-    utworz('Prezentacje', 'Materiały', { typ: 'UCZESTNICY' }, 0),
-    utworz('Podręczniki / materiały szkoleniowe', 'Materiały', { typ: 'UCZESTNICY' }, 1, { czyOnline: wariantOnline }),
-    utworz('Materiały dodatkowe', 'Materiały', { typ: 'UCZESTNICY' }, 2, { czyOnline: wariantOnline }),
-    utworz('Pre/Post-testy', 'Materiały', { typ: 'UCZESTNICY' }, 3, { czyWymagana: false, trybPrePost: 'BRAK' }),
+    utworz('Podręczniki / materiały szkoleniowe', 'Materiały', { typ: 'UCZESTNICY' }, 0, { czyOnline: wariantOnline }),
+    utworz('Materiały dodatkowe', 'Materiały', { typ: 'UCZESTNICY' }, 1, { czyOnline: wariantOnline }),
+    utworz('Pre/Post-testy', 'Materiały', { typ: 'UCZESTNICY' }, 2, { czyWymagana: false, trybPrePost: 'BRAK' }),
     utworz('Teczki', 'Teczki', { typ: 'UCZESTNICY' }, 0),
     utworz('Programy', 'Teczki', { typ: 'UCZESTNICY' }, 1),
     utworz('Lista obecności', 'Pakiet CRM', { typ: 'STALA', wartoscStala: 1 }, 0),
@@ -344,6 +350,15 @@ export function czyPozycjaZaleznaOdUczestnikow(pozycja: PozycjaChecklisty) {
 
 export function czyPozycjaJestAktywna(pozycja: PozycjaChecklisty) {
   return !pozycja.czyNieDotyczy && pozycja.trybPrePost !== 'BRAK'
+}
+
+export function normalizujLiczbeKompletow(wartosc: unknown): number | null {
+  return typeof wartosc === 'number' && Number.isFinite(wartosc) && wartosc >= 0 ? Math.round(wartosc) : null
+}
+
+/** Liczba kompletów paczki zastępuje liczbę uczestników w regułach ilości zależnych od uczestników. */
+export function pobierzLiczbeKompletowPaczki(dane: Pick<DaneChecklistyPaczki, 'paczki' | 'daneSzkolenia' | 'migawkaZrodla'>, paczkaId: string, liczbaUczestnikow = pobierzDaneSzkoleniaChecklisty(dane).liczbaUczestnikow) {
+  return dane.paczki.find((paczka) => paczka.id === paczkaId)?.liczbaKompletow ?? liczbaUczestnikow
 }
 
 export function obliczIloscPodstawowa(pozycja: PozycjaChecklisty, liczbaUczestnikow: number, liczbaDni: number) {
@@ -459,7 +474,7 @@ export function utworzDomyslneDaneChecklisty(opcje: { identyfikator: string; num
     opiekunId: migawka?.opiekunId ?? '',
     wysylaczId: null,
     pilna: false,
-    paczki: [{ id: 'paczka-glowna', nazwa: 'Paczka 1', kolejnosc: 0, statusOperacyjny: 'ROBOCZA', parametryLogistyczne: utworzParametryLogistycznePaczki() }],
+    paczki: [{ id: 'paczka-glowna', nazwa: 'Paczka 1', kolejnosc: 0, statusOperacyjny: 'ROBOCZA', liczbaKompletow: null, parametryLogistyczne: utworzParametryLogistycznePaczki() }],
     kategorie,
     pozycje: utworzPozycjeDomyslne(kategorie, Boolean(opcje.wariantOnline)),
     wariantyMaterialow: [],
@@ -476,7 +491,18 @@ export function utworzDomyslneDaneChecklisty(opcje: { identyfikator: string; num
     prosbyOWeryfikacje: [],
     blokiSwobodne: utworzBlokiSzablonuChecklistyPaczki(),
     wersjaSchematuBlokow: WERSJA_SCHEMATU_SWOBODNYCH_BLOKOW,
+    wersjaKataloguPozycji: WERSJA_KATALOGU_POZYCJI_CHECKLISTY,
   }
+}
+
+/** Migracja katalogu: usuwa wyłącznie nietkniętą domyślną pozycję „Prezentacje” z niewydrukowanej checklisty. */
+function czyNietknietaPozycjaPrezentacji(dane: DaneChecklistyPaczki, pozycja: PozycjaChecklisty) {
+  return ['KOPIA_ROBOCZA', 'GOTOWA_DO_WYDRUKU'].includes(dane.statusChecklisty)
+    && pozycja.nazwa.trim() === 'Prezentacje'
+    && dane.kategorie.find((kategoria) => kategoria.id === pozycja.kategoriaId)?.nazwa === 'Materiały'
+    && pozycja.statusGotowosci === 'NIEGOTOWE' && pozycja.iloscPrzygotowana == null && pozycja.nadpisanieReczne == null
+    && !pozycja.importDyspozycji && !pozycja.dodatkoweEgzemplarze?.length
+    && !pozycja.uwagiDrukowane?.trim() && !pozycja.notatkiWewnetrzne?.trim() && !pozycja.wzorKlienta?.trim()
 }
 
 export function normalizujDaneChecklisty(dane: DaneChecklistyPaczki): DaneChecklistyPaczki {
@@ -489,15 +515,18 @@ export function normalizujDaneChecklisty(dane: DaneChecklistyPaczki): DaneCheckl
   const bloki = normalizujBlokiSwobodneDokumentu(dane.blokiSwobodne)
   const starszePaczki = Array.isArray(dane.paczki) && dane.paczki.length
     ? dane.paczki
-    : [{ id: 'paczka-glowna', nazwa: 'Paczka 1', kolejnosc: 0, statusOperacyjny: 'ROBOCZA' as const, parametryLogistyczne: utworzParametryLogistycznePaczki({ przewoznik: dane.przewoznik, numerPrzesylki: dane.numerPrzesylki, waga: dane.waga, wysokosc: dane.wysokosc, dataWyslania: dane.dataWyslania }) }]
+    : [{ id: 'paczka-glowna', nazwa: 'Paczka 1', kolejnosc: 0, statusOperacyjny: 'ROBOCZA' as const, liczbaKompletow: null, parametryLogistyczne: utworzParametryLogistycznePaczki({ przewoznik: dane.przewoznik, numerPrzesylki: dane.numerPrzesylki, waga: dane.waga, wysokosc: dane.wysokosc, dataWyslania: dane.dataWyslania }) }]
   const paczki = starszePaczki.map((paczka, indeks) => ({
     id: paczka.id || `paczka-${indeks + 1}`,
     nazwa: paczka.nazwa?.trim() || `Paczka ${indeks + 1}`,
     kolejnosc: Number.isFinite(paczka.kolejnosc) ? paczka.kolejnosc : indeks,
     statusOperacyjny: ['ROBOCZA', 'W_PRZYGOTOWANIU', 'GOTOWA', 'WYSŁANA'].includes(paczka.statusOperacyjny) ? paczka.statusOperacyjny : 'ROBOCZA' as StatusOperacyjnyPaczki,
+    liczbaKompletow: normalizujLiczbeKompletow(paczka.liczbaKompletow),
     parametryLogistyczne: utworzParametryLogistycznePaczki(paczka.parametryLogistyczne),
   }))
   const domyslnaPaczkaId = paczki[0].id
+  const czyMigracjaKatalogu = (dane.wersjaKataloguPozycji ?? 1) < WERSJA_KATALOGU_POZYCJI_CHECKLISTY
+  const pozycjeZrodlowe = czyMigracjaKatalogu ? dane.pozycje.filter((pozycja) => !czyNietknietaPozycjaPrezentacji(dane, pozycja)) : dane.pozycje
   return uniewaznijGotowoscPaczek({
     ...dane,
     migawkaZrodla: migawka,
@@ -505,7 +534,7 @@ export function normalizujDaneChecklisty(dane: DaneChecklistyPaczki): DaneCheckl
     grupaId: dane.grupaId ?? null,
     daneSzkolenia: pobierzDaneSzkoleniaChecklisty({ ...dane, migawkaZrodla: migawka }),
     paczki,
-    pozycje: dane.pozycje.map((pozycja) => ({
+    pozycje: pozycjeZrodlowe.map((pozycja) => ({
       ...pozycja,
       paczkaId: pozycja.paczkaId && paczki.some((paczka) => paczka.id === pozycja.paczkaId) ? pozycja.paczkaId : domyslnaPaczkaId,
       trybPrePost: pozycja.trybPrePost ?? (pozycja.nazwa.toLocaleLowerCase('pl').includes('pre-test') ? 'PRE_I_POST' : null),
@@ -533,6 +562,7 @@ export function normalizujDaneChecklisty(dane: DaneChecklistyPaczki): DaneCheckl
     wysokosc: dane.wysokosc ?? '',
     blokiSwobodne: bloki.length ? bloki : utworzBlokiSzablonuChecklistyPaczki(),
     wersjaSchematuBlokow: WERSJA_SCHEMATU_SWOBODNYCH_BLOKOW,
+    wersjaKataloguPozycji: Math.max(dane.wersjaKataloguPozycji ?? 1, WERSJA_KATALOGU_POZYCJI_CHECKLISTY),
   })
 }
 
@@ -547,7 +577,7 @@ export function czyMoznaFinalizowacCheckliste(dane: DaneChecklistyPaczki, paczka
     if (paczkaId && pozycja.paczkaId !== paczkaId) return false
     if (pozycja.importDyspozycji?.czyKonfliktReczny || pozycja.importDyspozycji?.dyspozycja.status === 'niepewne') return true
     if (!pozycja.czyWymagana || pozycja.czyOpcjonalna || !czyPozycjaJestAktywna(pozycja) || pozycja.czyOnline) return false
-    const wymaganaIlosc = pobierzIloscPozycji(pozycja, liczbaUczestnikow, liczbaDni).koncowa
+    const wymaganaIlosc = pobierzIloscPozycji(pozycja, pobierzLiczbeKompletowPaczki(dane, pozycja.paczkaId, liczbaUczestnikow), liczbaDni).koncowa
     const czyBrakujeIlosci = pozycja.iloscPrzygotowana !== null && pozycja.iloscPrzygotowana < wymaganaIlosc
     return pozycja.statusGotowosci !== 'GOTOWE' || czyBrakujeIlosci || pozycja.importDyspozycji?.czyIloscWymagaPotwierdzenia || pozycja.importDyspozycji?.czyKonfliktReczny
   })
@@ -556,7 +586,7 @@ export function czyMoznaFinalizowacCheckliste(dane: DaneChecklistyPaczki, paczka
 
 export function pobierzStanKompletowaniaPozycji(dane: DaneChecklistyPaczki, pozycja: PozycjaChecklisty) {
   const szkolenie = pobierzDaneSzkoleniaChecklisty(dane)
-  const wymaganaIlosc = pobierzIloscPozycji(pozycja, szkolenie.liczbaUczestnikow, new Set(szkolenie.terminy).size).koncowa
+  const wymaganaIlosc = pobierzIloscPozycji(pozycja, pobierzLiczbeKompletowPaczki(dane, pozycja.paczkaId, szkolenie.liczbaUczestnikow), new Set(szkolenie.terminy).size).koncowa
   const czyDoPakowania = czyPozycjaJestAktywna(pozycja) && !pozycja.czyOnline
   const czyBezOstrzezen = !czyMoznaFinalizowacCheckliste({ ...dane, pozycje: [{ ...pozycja, statusGotowosci: 'GOTOWE' }] }).brakujacePozycje.length
   return {
@@ -582,7 +612,7 @@ export function pobierzOdciskKompletu(dane: DaneChecklistyPaczki, paczkaId: stri
     && !pozycja.czyOpcjonalna && !pozycja.czyOnline && czyPozycjaJestAktywna(pozycja))
   return JSON.stringify([dane.szczegolyOrganizacyjneId, dane.grupaId, szkolenie.liczbaUczestnikow,
     wymagane.map((pozycja) => [pozycja.id, pozycja.nazwa, pozycja.wzorKlienta, pozycja.trybPrePost,
-      pozycja.uwagiDrukowane, pobierzIloscPozycji(pozycja, szkolenie.liczbaUczestnikow, new Set(szkolenie.terminy).size).koncowa,
+      pozycja.uwagiDrukowane, pobierzIloscPozycji(pozycja, pobierzLiczbeKompletowPaczki(dane, paczkaId, szkolenie.liczbaUczestnikow), new Set(szkolenie.terminy).size).koncowa,
       pozycja.iloscPrzygotowana, pozycja.statusGotowosci]).sort((pierwsza, druga) => String(pierwsza[0]).localeCompare(String(druga[0])))])
 }
 
@@ -659,13 +689,13 @@ function utworzParametryLogistycznePaczki(zrodlo?: Partial<ParametryLogistyczneP
 
 export function utworzNowaPaczkeChecklisty(paczki: PaczkaChecklisty[], nazwa?: string): PaczkaChecklisty {
   const kolejnosc = Math.max(-1, ...paczki.map((paczka) => paczka.kolejnosc)) + 1
-  return { id: utworzId('paczka'), nazwa: nazwa?.trim() || `Paczka ${kolejnosc + 1}`, kolejnosc, statusOperacyjny: 'ROBOCZA', parametryLogistyczne: utworzParametryLogistycznePaczki() }
+  return { id: utworzId('paczka'), nazwa: nazwa?.trim() || `Paczka ${kolejnosc + 1}`, kolejnosc, statusOperacyjny: 'ROBOCZA', liczbaKompletow: null, parametryLogistyczne: utworzParametryLogistycznePaczki() }
 }
 
 export function duplikujPaczkeChecklisty(dane: DaneChecklistyPaczki, paczkaId: string): DaneChecklistyPaczki {
   const zrodlo = dane.paczki.find((paczka) => paczka.id === paczkaId)
   if (!zrodlo) return dane
-  const paczka = utworzNowaPaczkeChecklisty(dane.paczki, `${zrodlo.nazwa} — kopia`)
+  const paczka = { ...utworzNowaPaczkeChecklisty(dane.paczki, `${zrodlo.nazwa} — kopia`), liczbaKompletow: zrodlo.liczbaKompletow ?? null }
   const pozycje = dane.pozycje.filter((pozycja) => pozycja.paczkaId === paczkaId).map((pozycja) => ({ ...pozycja, id: utworzId('pozycja'), paczkaId: paczka.id, statusGotowosci: 'NIEGOTOWE' as const, iloscPrzygotowana: null, dodatkoweEgzemplarze: pozycja.dodatkoweEgzemplarze.map((dodatek) => ({ ...dodatek })), regulaIlosci: { ...pozycja.regulaIlosci } }))
   return { ...dane, paczki: [...dane.paczki, paczka], pozycje: [...dane.pozycje, ...pozycje] }
 }
@@ -687,7 +717,7 @@ export function utworzSzablonChecklistyPaczki(dane: DaneChecklistyPaczki, nazwa:
     id: utworzId('szablon-checklisty'),
     nazwa: nazwaPoPrzycieciu,
     utworzono: new Date().toISOString(),
-    paczki: dane.paczki.map((paczka) => ({ ...paczka, statusOperacyjny: 'ROBOCZA', parametryLogistyczne: utworzParametryLogistycznePaczki() })),
+    paczki: dane.paczki.map((paczka) => ({ ...paczka, statusOperacyjny: 'ROBOCZA', liczbaKompletow: null, parametryLogistyczne: utworzParametryLogistycznePaczki() })),
     kategorie: dane.kategorie.map((kategoria) => ({ ...kategoria })),
     pozycje: dane.pozycje.map((pozycja) => ({ paczkaId: pozycja.paczkaId, kategoriaId: pozycja.kategoriaId, nazwa: pozycja.nazwa, kolejnosc: pozycja.kolejnosc, czyWymagana: pozycja.czyWymagana, czyOpcjonalna: pozycja.czyOpcjonalna, czyNieDotyczy: pozycja.czyNieDotyczy, czyOnline: pozycja.czyOnline, regulaIlosci: { ...pozycja.regulaIlosci }, trybPrePost: pozycja.trybPrePost, dodatkoweEgzemplarze: pozycja.dodatkoweEgzemplarze.map((dodatek) => ({ ...dodatek })), nadpisanieReczne: pozycja.nadpisanieReczne, wzorKlienta: pozycja.wzorKlienta, uwagiDrukowane: pozycja.uwagiDrukowane, notatkiWewnetrzne: pozycja.notatkiWewnetrzne })),
   }
@@ -698,7 +728,7 @@ export function zastosujSzablonChecklistyPaczki(dane: DaneChecklistyPaczki, szab
   const mapowanieKategorii = new Map(szablon.kategorie.map((kategoria) => [kategoria.id, utworzId('kategoria')]))
   return {
     ...dane,
-    paczki: szablon.paczki.map((paczka) => ({ ...paczka, id: mapowaniePaczek.get(paczka.id)!, statusOperacyjny: 'ROBOCZA', parametryLogistyczne: utworzParametryLogistycznePaczki() })),
+    paczki: szablon.paczki.map((paczka) => ({ ...paczka, id: mapowaniePaczek.get(paczka.id)!, statusOperacyjny: 'ROBOCZA', liczbaKompletow: null, parametryLogistyczne: utworzParametryLogistycznePaczki() })),
     kategorie: szablon.kategorie.map((kategoria) => ({ ...kategoria, id: mapowanieKategorii.get(kategoria.id)! })),
     pozycje: szablon.pozycje.map((pozycja) => ({ ...pozycja, id: utworzId('pozycja'), paczkaId: mapowaniePaczek.get(pozycja.paczkaId) ?? mapowaniePaczek.values().next().value!, kategoriaId: mapowanieKategorii.get(pozycja.kategoriaId) ?? mapowanieKategorii.values().next().value!, statusGotowosci: 'NIEGOTOWE' as const, iloscPrzygotowana: null, dodatkoweEgzemplarze: pozycja.dodatkoweEgzemplarze.map((dodatek) => ({ ...dodatek })), regulaIlosci: { ...pozycja.regulaIlosci } })),
   }

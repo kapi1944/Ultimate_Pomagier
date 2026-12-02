@@ -52,7 +52,7 @@ function Etykieta({ etykieta, wymiary, tryb, logo, czyQr }: {
       <table className="etykieta-paczki__zawartosc" aria-label="Zawartość paczki do odhaczenia">
         <colgroup><col className="etykieta-paczki__kolumna-kontroli" /><col /><col className="etykieta-paczki__kolumna-ilosci" /></colgroup>
         <thead><tr><th scope="col">OK</th><th scope="col">ZAWARTOŚĆ</th><th scope="col">ILOŚĆ</th></tr></thead>
-        <tbody>{pozycje.map((pozycja) => <tr key={pozycja.id} className="etykieta-paczki__pozycja">
+        <tbody>{pozycje.map((pozycja) => <tr key={pozycja.id} className="etykieta-paczki__pozycja" data-odcien-kategorii={pozycja.odcienKategorii} data-poczatek-kategorii={pozycja.czyPoczatekKategorii || undefined}>
           <td><span className="etykieta-paczki__checkbox" aria-label="Pole do ręcznego odhaczenia" /></td>
           <td>{pozycja.nazwa}{szkoleniowa && pola.uwagi && pozycja.uwagi && <small>{pozycja.uwagi}</small>}</td>
           <td>{pozycja.ilosc ?? ''}</td>

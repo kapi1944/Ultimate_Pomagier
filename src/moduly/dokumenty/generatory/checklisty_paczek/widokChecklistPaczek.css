@@ -240,6 +240,7 @@
 .checklista-paczki__szczegoly-pozycji label { margin-top: 8px; }
 .checklista-paczki__wydruk-paczka { margin-top: 4mm; }
 .checklista-paczki__wydruk-paczka h2 { break-after: avoid; margin: 0 0 3mm; }
+.checklista-paczki__wydruk-komplety { font-size: .7em; font-weight: 400; }
 
 @container (max-width: 700px) {
   .checklista-paczki__wiersz { grid-template-columns: 44px minmax(0, 1fr) auto; }
@@ -331,7 +332,9 @@
 .checklista-paczki__obszar-pracy .checklista-paczki__karta { margin-block: 0 12px; padding: 12px; }
 .checklista-paczki__formularz-danych { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .checklista-paczki__formularz-danych > :is(h2, p, details, button) { grid-column: 1 / -1; }
-.checklista-paczki__ustawienia-paczki { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 8px; }
+.checklista-paczki__ustawienia-paczki { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 170px) minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 8px; }
+.checklista-paczki__ustawienia-paczki > button { align-self: end; }
+.checklista-paczki__ustawienia-paczki small { display: block; font-size: .75rem; opacity: .8; }
 .checklista-paczki__logistyka { margin: 8px; }
 .checklista-paczki__logistyka > summary { cursor: pointer; padding-block: 6px; }
 .checklista-paczki__dodawanie { padding: 8px; align-items: end; }

@@ -67,7 +67,15 @@
 .etykieta-paczki__zawartosc :is(th, td):last-child { text-align: right; border-left: .2mm solid #000; font-weight: 700; }
 .etykieta-paczki__zawartosc :is(th, td):first-child { text-align: center; border-right: .2mm solid #000; }
 .etykieta-paczki__zawartosc th:first-child { font-size: 7.5pt; }
-.etykieta-paczki__checkbox { display: block; box-sizing: border-box; width: 3.8mm; height: 3.8mm; border: .3mm solid #000; margin-inline: auto; }
+.etykieta-paczki__checkbox { display: block; box-sizing: border-box; width: 3.8mm; height: 3.8mm; border: .3mm solid #000; margin-inline: auto; background: #fff; }
+/* Grupy kategorii: co druga grupa ma bardzo jasne tło pod tekstem (rzadki raster na termice)
+   i ciemniejszą kolumnę OK bez tekstu; granicę grup wzmacnia grubsza linia. */
+/* Bez tego przeglądarka pomija tła w oknie druku (zostają tylko linie). */
+.etykieta-paczki { --tlo-kategorii: #ededed; --tlo-kontroli-kategorii: #c2c2c2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.etykieta-paczki[data-tryb="kolorowy"] { --tlo-kategorii: #eaf1fa; --tlo-kontroli-kategorii: #c7d8ee; }
+.etykieta-paczki__pozycja[data-odcien-kategorii="1"] > td { background: var(--tlo-kategorii); }
+.etykieta-paczki__pozycja[data-odcien-kategorii="1"] > td:first-child { background: var(--tlo-kontroli-kategorii); }
+.etykieta-paczki__pozycja[data-poczatek-kategorii] > td { border-top: .35mm solid #000; }
 .etykieta-paczki__pozycja small { display: block; font-size: 7.5pt; }
 .etykieta-paczki__stopka { margin-top: auto; text-align: center; font-size: 7pt; }
 .etykieta-paczki__kody { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1mm; }

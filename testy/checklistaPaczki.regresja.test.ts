@@ -12,12 +12,14 @@ import { zastosujDyspozycjeMaterialoweChecklisty, potwierdzIloscDyspozycji } fro
 import { zbudujNazweEksportowanegoDokumentu, utworzIdentyfikatorDokumentu } from '../src/wspolne/dokumenty/nazwyDokumentow.ts'
 import { repozytoriumWspolnychDokumentow } from '../src/wspolne/dokumenty/rejestrDokumentow.ts'
 import { zakodujAdresEtykiety } from '../src/moduly/dokumenty/generatory/checklisty_paczek/kodQrEtykiety.ts'
-import { odczytajCelEtykiety, pobierzEtykietyPaczek, utworzAdresyEtykiety } from '../src/moduly/dokumenty/generatory/checklisty_paczek/modelEtykietyPaczki.ts'
+import { odczytajCelEtykiety, oznaczGrupyKategorii, pobierzEtykietyPaczek, utworzAdresyEtykiety } from '../src/moduly/dokumenty/generatory/checklisty_paczek/modelEtykietyPaczki.ts'
 import { normalizujUstawieniaEtykiety, utworzUstawieniaEtykiety } from '../src/moduly/dokumenty/generatory/checklisty_paczek/ustawieniaEtykietyPaczki.ts'
 import { pobierzSzablonyChecklistPaczek, pobierzSzablonyEtykietPaczek, zapiszNowySzablonChecklisty } from '../src/moduly/dokumenty/generatory/checklisty_paczek/szablonyChecklistPaczek.ts'
 import {
   czyMoznaEksportowacCheckliste,
   pobierzDaneSzkoleniaChecklisty,
+  pobierzLiczbeKompletowPaczki,
+  pobierzOdciskKompletu,
   czyMoznaFinalizowacCheckliste,
   pobierzPostepKompletowaniaPaczki,
   pobierzStanKompletowaniaPozycji,
@@ -69,7 +71,8 @@ test('etykieta uniwersalna ma wspólny katalog, puste ilości i nie zmienia źr�
   const przed = structuredClone(dokument.daneDokumentu)
   const ustawienia = utworzUstawieniaEtykiety('uniwersalna')
   const wynik = pobierzEtykietyPaczek({ ...dokument, daneDokumentu: { ...przed, ustawieniaEtykiety: ustawienia } })[0]
-  assert.equal(wynik.pozycje.length, 14)
+  assert.equal(wynik.pozycje.length, 13)
+  assert.ok(!wynik.pozycje.some((pozycja) => pozycja.nazwa === 'Prezentacje'))
   assert.ok(wynik.pozycje.every((pozycja) => pozycja.ilosc === null && !pozycja.czyUkryta))
   for (const pozycja of przed.pozycje) assert.ok(wynik.pozycje.some((material) => material.nazwa === pozycja.nazwa))
   assert.ok(wynik.pozycje.some((pozycja) => pozycja.nazwa === 'Program szkolenia'))
@@ -171,7 +174,8 @@ test('wspólna nazwa rozdziela numer dzienny od wersji', () => {
 test('nowa Checklista ma kategorie i pozycje zgodne z papierowym wzorem', () => {
   const dane = utworzDomyslneDaneChecklisty({ identyfikator: 'test', numerDzienny: 1 })
   assert.deepEqual(dane.kategorie.map((kategoria) => kategoria.nazwa), ['Materiały', 'Teczki', 'Pakiet CRM', 'Gadżety', 'Inne'])
-  for (const nazwa of ['Prezentacje', 'Podręczniki / materiały szkoleniowe', 'Materiały dodatkowe', 'Pre/Post-testy', 'Teczki', 'Programy', 'Lista obecności', 'Ankiety', 'Certyfikaty / Dyplomy', 'Karta na drzwi', 'Długopisy', 'Torby']) assert.ok(dane.pozycje.some((pozycja) => pozycja.nazwa === nazwa), `Brak domyślnej pozycji: ${nazwa}`)
+  assert.ok(!dane.pozycje.some((pozycja) => pozycja.nazwa === 'Prezentacje'), 'Prezentacje są częścią podręczników')
+  for (const nazwa of ['Podręczniki / materiały szkoleniowe', 'Materiały dodatkowe', 'Pre/Post-testy', 'Teczki', 'Programy', 'Lista obecności', 'Ankiety', 'Certyfikaty / Dyplomy', 'Karta na drzwi', 'Długopisy', 'Torby']) assert.ok(dane.pozycje.some((pozycja) => pozycja.nazwa === nazwa), `Brak domyślnej pozycji: ${nazwa}`)
   assert.equal(pobierzPozycje(dane, 'Teczki').uwagiDrukowane, '')
 })
 
@@ -581,7 +585,7 @@ test('1.2.1: mail → Szczegóły → checklista: online, brak dokumentów klien
   assert.equal(dodatkowe.iloscPrzygotowana, null)
   assert.ok(dane.pozycje.every((pozycja) => pozycja.statusGotowosci === 'NIEGOTOWE'))
   const domyslne = utworzDomyslneDaneChecklisty({ identyfikator: 'porownanie', numerDzienny: 1 })
-  for (const nazwa of ['Prezentacje', 'Pre/Post-testy', 'Teczki', 'Karta na drzwi', 'Długopisy', 'Torby']) {
+  for (const nazwa of ['Pre/Post-testy', 'Teczki', 'Karta na drzwi', 'Długopisy', 'Torby']) {
     const { id: pierwszyId, kategoriaId: pierwszaKategoria, ...pierwsza } = pobierzPozycje(dane, nazwa)
     const { id: drugiId, kategoriaId: drugaKategoria, ...druga } = pobierzPozycje(domyslne, nazwa)
     assert.ok(pierwszyId && drugiId && pierwszaKategoria && drugaKategoria)
@@ -960,4 +964,75 @@ test('1.2.3: archiwum i wysłana paczka nie przyjmują zmian kompletowania, a wy
     assert.deepEqual(ustawPotwierdzenieKompletuPozycji(zablokowane, pozycja.id, true), zablokowane)
   }
   assert.deepEqual(zmienIloscPrzygotowanaPozycji(dane, pozycja.id, Number.NaN), dane)
+})
+
+test('liczba kompletów paczki zastępuje liczbę uczestników w ilościach, kompletowaniu, etykiecie i odcisku', () => {
+  magazyn.clear()
+  const dokument = utworzRecznaChecklistePaczki('autor')!
+  const dane = structuredClone(dokument.daneDokumentu)
+  dane.daneSzkolenia = { ...pobierzDaneSzkoleniaChecklisty(dane), liczbaUczestnikow: 15 }
+  const paczkaId = dane.paczki[0].id
+  const teczki = pobierzPozycje(dane, 'Teczki')
+  const karta = pobierzPozycje(dane, 'Karta na drzwi')
+  assert.equal(dane.paczki[0].liczbaKompletow, null)
+  assert.equal(pobierzLiczbeKompletowPaczki(dane, paczkaId), 15)
+  assert.equal(pobierzStanKompletowaniaPozycji(dane, teczki).wymaganaIlosc, 15)
+  const odciskBezKompletow = pobierzOdciskKompletu(dane, paczkaId)
+  const zKompletami = { ...dane, paczki: dane.paczki.map((paczka) => ({ ...paczka, liczbaKompletow: 17 })) }
+  assert.equal(pobierzLiczbeKompletowPaczki(zKompletami, paczkaId), 17)
+  assert.equal(pobierzStanKompletowaniaPozycji(zKompletami, teczki).wymaganaIlosc, 17)
+  assert.equal(pobierzStanKompletowaniaPozycji(zKompletami, karta).wymaganaIlosc, 2, 'stała ilość nie zależy od kompletów')
+  assert.notEqual(pobierzOdciskKompletu(zKompletami, paczkaId), odciskBezKompletow)
+  const [etykieta] = pobierzEtykietyPaczek({ ...dokument, daneDokumentu: zKompletami })
+  assert.equal(etykieta.pozycje.find((pozycja) => pozycja.nazwa === 'Teczki')?.ilosc, 17)
+  assert.equal(etykieta.uczestnicy, 15)
+  const duplikat = duplikujPaczkeChecklisty(zKompletami, paczkaId)
+  assert.equal(duplikat.paczki[1].liczbaKompletow, 17)
+  assert.equal(utworzSzablonChecklistyPaczki(zKompletami, 'Szablon')!.paczki[0].liczbaKompletow, null)
+})
+
+test('normalizacja paczek bez liczby kompletów zachowuje odcisk i gotowość istniejących danych', () => {
+  const dane = utworzDomyslneDaneChecklisty({ identyfikator: 'stare', numerDzienny: 1 })
+  const stare = structuredClone(dane) as unknown as { paczki: Array<Record<string, unknown>> }
+  for (const paczka of stare.paczki) delete paczka.liczbaKompletow
+  const znormalizowane = normalizujDaneChecklisty(stare as never)
+  assert.equal(znormalizowane.paczki[0].liczbaKompletow, null)
+  assert.equal(pobierzOdciskKompletu(znormalizowane, znormalizowane.paczki[0].id), pobierzOdciskKompletu(dane, dane.paczki[0].id))
+  assert.equal(normalizujDaneChecklisty({ ...dane, paczki: [{ ...dane.paczki[0], liczbaKompletow: -3 }] }).paczki[0].liczbaKompletow, null)
+  assert.equal(normalizujDaneChecklisty({ ...dane, paczki: [{ ...dane.paczki[0], liczbaKompletow: 17 }] }).paczki[0].liczbaKompletow, 17)
+})
+
+test('migracja usuwa tylko nietkniętą domyślną pozycję Prezentacje z niewydrukowanej checklisty', () => {
+  const dane = utworzDomyslneDaneChecklisty({ identyfikator: 'stare', numerDzienny: 1 })
+  const prezentacje = { ...utworzNowaPozycjeChecklisty(dane.kategorie[0].id, 'Prezentacje', dane.pozycje, dane.paczki[0].id)!, kolejnosc: -1 }
+  const stare = { ...dane, pozycje: [prezentacje, ...dane.pozycje], wersjaKataloguPozycji: undefined }
+  const po = normalizujDaneChecklisty(stare)
+  assert.ok(!po.pozycje.some((pozycja) => pozycja.nazwa === 'Prezentacje'))
+  assert.equal(po.pozycje.length, dane.pozycje.length)
+  assert.equal(po.wersjaKataloguPozycji, 2)
+  const recznieUzupelnione = normalizujDaneChecklisty({ ...stare, pozycje: [{ ...prezentacje, uwagiDrukowane: 'Kolorowe' }, ...dane.pozycje] })
+  assert.ok(recznieUzupelnione.pozycje.some((pozycja) => pozycja.nazwa === 'Prezentacje'), 'uzupełniona pozycja zostaje')
+  assert.ok(normalizujDaneChecklisty({ ...stare, statusChecklisty: 'WYDRUKOWANA' }).pozycje.some((pozycja) => pozycja.nazwa === 'Prezentacje'), 'wydrukowana checklista bez zmian')
+  assert.ok(normalizujDaneChecklisty({ ...po, pozycje: [prezentacje, ...po.pozycje] }).pozycje.some((pozycja) => pozycja.nazwa === 'Prezentacje'), 'po migracji ręcznie dodana pozycja zostaje')
+  const uniwersalne = normalizujUstawieniaEtykiety({ ...utworzUstawieniaEtykiety('uniwersalna'),
+    pozycjeUniwersalne: [{ id: 'material-uniwersalny-0', nazwa: 'Prezentacje', ilosc: null, czyUkryta: false }, { id: 'wlasny', nazwa: 'Prezentacje', ilosc: 2, czyUkryta: false }] })
+  assert.deepEqual(uniwersalne.pozycjeUniwersalne.map((pozycja) => pozycja.id), ['wlasny'])
+})
+
+test('etykieta grupuje kolejne wiersze kategorii naprzemiennym odcieniem bez zmiany odcisku', () => {
+  magazyn.clear()
+  const dokument = utworzRecznaChecklistePaczki('autor')!
+  const [etykieta] = pobierzEtykietyPaczek(dokument)
+  const kategorie = etykieta.pozycje.map((pozycja) => pozycja.kategoria)
+  assert.deepEqual([...new Set(kategorie)], ['Materiały', 'Teczki', 'Pakiet CRM', 'Gadżety'])
+  for (const [indeks, pozycja] of etykieta.pozycje.entries()) {
+    const nowa = indeks > 0 && kategorie[indeks - 1] !== pozycja.kategoria
+    assert.equal(pozycja.czyPoczatekKategorii, nowa)
+    assert.equal(pozycja.odcienKategorii, [...new Set(kategorie.slice(0, indeks + 1))].length % 2 === 1 ? 0 : 1)
+  }
+  const [uniwersalna] = pobierzEtykietyPaczek({ ...dokument, daneDokumentu: { ...dokument.daneDokumentu, ustawieniaEtykiety: utworzUstawieniaEtykiety('uniwersalna') } })
+  assert.equal(uniwersalna.pozycje.find((pozycja) => pozycja.nazwa === 'Program szkolenia')?.kategoria, 'Teczki')
+  assert.equal(uniwersalna.pozycje.find((pozycja) => pozycja.nazwa === 'Materiały promocyjne')?.kategoria, 'Gadżety')
+  const grupy = oznaczGrupyKategorii([{ id: 'a', nazwa: 'A' }, { id: 'b', nazwa: 'B', czyUkryta: true }, { id: 'c', nazwa: 'C' }], (pozycja) => pozycja.nazwa === 'C' ? 'X' : pozycja.nazwa)
+  assert.deepEqual(grupy.map((pozycja) => [pozycja.odcienKategorii, pozycja.czyPoczatekKategorii]), [[0, false], [0, false], [1, true]], 'ukryty wiersz nie tworzy grupy')
 })

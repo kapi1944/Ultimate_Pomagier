@@ -2,7 +2,7 @@ import { pobierzLogoOrganizatora } from '../../../../wspolne/dokumenty/logoOrgan
 import { zbudujKontekstZeSzczegolow } from '../../../../wspolne/integracje/szczegolyDoDokumentow/zbudujKontekstZeSzczegolow'
 import { czyPozycjaJestAktywna, formatujDateDoWydruku, pobierzDaneSzkoleniaChecklisty, pobierzIloscPozycji } from './modelChecklistyPaczki'
 import type { DokumentChecklistyPaczki, SzczegolyDoChecklisty } from './rejestrChecklistPaczek'
-import { normalizujUstawieniaEtykiety } from './ustawieniaEtykietyPaczki'
+import { normalizujUstawieniaEtykiety, pobierzKategorieMaterialuUniwersalnego } from './ustawieniaEtykietyPaczki'
 
 export const celeEtykiety = { s: 'Szczegóły', k: 'Kompletowanie', m: 'Materiały' } as const
 export type CelEtykiety = keyof typeof celeEtykiety
@@ -31,6 +31,18 @@ export function odczytajPaczkeZKotwicy(kotwica: string) {
   try { return decodeURIComponent(kotwica.slice('#paczka-'.length)) } catch { return '' }
 }
 
+/** Kolejne wiersze tej samej kategorii tworzą grupę; co druga grupa dostaje delikatne tło na wydruku. */
+export function oznaczGrupyKategorii<Pozycja extends { id: string; nazwa: string; czyUkryta?: boolean }>(pozycje: Pozycja[], kategoria: (pozycja: Pozycja) => string) {
+  let indeksGrupy = -1
+  let poprzednia: string | null = null
+  return pozycje.map((pozycja) => {
+    const obecna = kategoria(pozycja)
+    const czyPoczatek = !pozycja.czyUkryta && obecna !== poprzednia
+    if (czyPoczatek) { indeksGrupy++; poprzednia = obecna }
+    return { ...pozycja, kategoria: obecna, odcienKategorii: Math.max(0, indeksGrupy) % 2 as 0 | 1, czyPoczatekKategorii: czyPoczatek && indeksGrupy > 0 }
+  })
+}
+
 export function pobierzEtykietyPaczek(dokument: DokumentChecklistyPaczki, szczegoly?: SzczegolyDoChecklisty) {
   const dane = dokument.daneDokumentu
   const ustawienia = normalizujUstawieniaEtykiety(dane.ustawieniaEtykiety)
@@ -48,17 +60,22 @@ export function pobierzEtykietyPaczek(dokument: DokumentChecklistyPaczki, szczeg
   const logo = organizator === 'SEMPER' || organizator === 'IIST' ? pobierzLogoOrganizatora(organizator) : ''
   const paczki = [...dane.paczki].sort((pierwsza, druga) => pierwsza.kolejnosc - druga.kolejnosc)
   const kategorie = new Map(dane.kategorie.map((kategoria) => [kategoria.id, kategoria.kolejnosc]))
+  const nazwyKategorii = new Map(dane.kategorie.map((kategoria) => [kategoria.id, kategoria.nazwa]))
   return paczki.map((paczka, indeks) => {
     const korekta = dane.korektyEtykiet?.[paczka.id]
     const pozycjeZrodlowe = dane.pozycje.filter((pozycja) => pozycja.paczkaId === paczka.id && !pozycja.czyOnline && czyPozycjaJestAktywna(pozycja))
       .sort((pierwsza, druga) => (kategorie.get(pierwsza.kategoriaId) ?? 0) - (kategorie.get(druga.kategoriaId) ?? 0) || pierwsza.kolejnosc - druga.kolejnosc)
       .map((pozycja) => ({
-        id: pozycja.id, nazwa: pozycja.nazwa, ilosc: pobierzIloscPozycji(pozycja, uczestnicy, new Set(terminy).size).koncowa,
+        id: pozycja.id, nazwa: pozycja.nazwa, ilosc: pobierzIloscPozycji(pozycja, paczka.liczbaKompletow ?? uczestnicy, new Set(terminy).size).koncowa,
         uwagi: pozycja.uwagiDrukowane,
       }))
+    const kategoriePozycji = new Map(pozycjeZrodlowe.map((pozycja) => [pozycja.id, nazwyKategorii.get(dane.pozycje.find((zrodlowa) => zrodlowa.id === pozycja.id)?.kategoriaId ?? '') ?? '']))
     const pozycje = ustawienia.rodzaj === 'uniwersalna'
       ? ustawienia.pozycjeUniwersalne.map((pozycja) => ({ ...pozycja, uwagi: '' }))
       : pozycjeZrodlowe.map((pozycja) => ({ ...pozycja, czyUkryta: false, ...korekta?.pozycje?.[pozycja.id] }))
+    // Kategoria służy tylko do wizualnego grupowania wierszy, dlatego nie wchodzi do odcisku etykiety.
+    const kategoriaWiersza = (pozycja: { id: string; nazwa: string }) => ustawienia.rodzaj === 'uniwersalna'
+      ? pobierzKategorieMaterialuUniwersalnego(pozycja.nazwa) : kategoriePozycji.get(pozycja.id) ?? ''
     const tresc = {
       paczkaId: paczka.id, nazwaPaczki: paczka.nazwa, numer: indeks + 1, razem: paczki.length, organizator, logo,
       kod: korekta?.kod ?? szczegoly?.dane.kodSzkolenia?.trim() ?? '',
@@ -73,7 +90,7 @@ export function pobierzEtykietyPaczek(dokument: DokumentChecklistyPaczki, szczeg
     const wydruki = dane.historia.filter((wpis) => wpis.paczkaId === paczka.id && wpis.wydrukEtykiety)
     const ostatniPotwierdzony = wydruki.findLast((wpis) => wpis.wydrukEtykiety?.czyPotwierdzony)?.wydrukEtykiety
     const ostatni = ostatniPotwierdzony ?? wydruki.at(-1)?.wydrukEtykiety
-    return { ...tresc, odcisk, wydruki, czyNieaktualna: Boolean(ostatni && ostatni.odcisk !== odcisk),
+    return { ...tresc, pozycje: oznaczGrupyKategorii(pozycje, kategoriaWiersza), odcisk, wydruki, czyNieaktualna: Boolean(ostatni && ostatni.odcisk !== odcisk),
       adresy: utworzAdresyEtykiety(dokument.id, paczka.id), czyPowiazana: Boolean(grupa) }
   })
 }
