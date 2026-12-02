@@ -75,6 +75,9 @@ test('polityka Authenticode dopuszcza wyłącznie komplet przewidzianych załąc
   assert.throws(() => sprawdzZasobyAuthenticode({ assets: zasoby.slice(1) }, { pliki }), /Zasoby szkicu/)
   assert.throws(() => sprawdzZasobyAuthenticode({ assets: [...zasoby.slice(1), zasoby[1]] }, { pliki }), /Zasoby szkicu/)
   assert.throws(() => sprawdzZasobyAuthenticode({ assets: [...zasoby, { ...zasoby[0], name: 'dodatkowy.msi' }] }, { pliki }), /Zasoby szkicu/)
+  const zasobyZObcymExe = zasoby.map(plik => ({ ...plik, name: plik.name.replace('aplikacja.apk', 'aplikacja.exe') }))
+  const plikiZObcymExe = pliki.map(plik => ({ ...plik, nazwa: plik.nazwa.replace('aplikacja.apk', 'aplikacja.exe') }))
+  assert.throws(() => sprawdzZasobyAuthenticode({ assets: zasobyZObcymExe }, { pliki: plikiZObcymExe }), /niezgodne formaty/)
 })
 
 test('workflow publikacji odrzuca zły ref, nieprawidłowy tag i brak odcisku przed wywołaniem GitHub', () => {

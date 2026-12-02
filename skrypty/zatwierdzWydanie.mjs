@@ -43,14 +43,18 @@ export function sprawdzSzkicPublikacji(wydanie, tag, repozytorium) {
 }
 
 export function sprawdzZasobyAuthenticode(wydanie, manifest) {
+  const rozszerzenia = new Map([['windows', '.exe'], ['android', '.apk'], ['web', '.zip']])
+  if (manifest.pliki.length !== rozszerzenia.size || manifest.pliki.some(({ platforma, nazwa }) => {
+    const rozszerzenie = rozszerzenia.get(platforma)
+    return !rozszerzenie || !nazwa.endsWith(rozszerzenie)
+  })) throw new Error('Zasoby szkicu mają niezgodne formaty plików dla deklarowanych platform.')
   const plikWindows = manifest.pliki.find(plik => plik.platforma === 'windows')
   const oczekiwane = new Set([
     ...manifest.pliki.flatMap(({ nazwa }) => [nazwa, `${nazwa}.sha256`]),
     `${plikWindows.nazwa}.sig`, 'latest.json', 'windows-stabilny.json', 'rejestr-wydania.json',
   ])
   const nazwy = new Set(wydanie.assets.map(plik => plik.name))
-  if (manifest.pliki.length !== 3 || !plikWindows.nazwa.endsWith('.exe')
-    || wydanie.assets.length !== oczekiwane.size || nazwy.size !== oczekiwane.size
+  if (wydanie.assets.length !== oczekiwane.size || nazwy.size !== oczekiwane.size
     || wydanie.assets.some(plik => !oczekiwane.has(plik.name) || plik.state !== 'uploaded'
       || plik.size <= 0 || !/^sha256:[a-f0-9]{64}$/.test(plik.digest))) {
     throw new Error('Zasoby szkicu nie odpowiadają kompletowi plików sprawdzanego wydania.')
