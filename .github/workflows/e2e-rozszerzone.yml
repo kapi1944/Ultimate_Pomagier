@@ -39,8 +39,9 @@ jobs:
           # aktualizacjeDesktop i dystrybucja domyślnie szukają Microsoft Edge; na runnerze używamy Chrome.
           POMAGIER_PRZEGLADARKA: chrome
         run: |
-          # Wyłączone: pliki z wymaganego zestawu CI (ci.yml) oraz testy natywne/usługi kont (Windows + Rust).
-          WYLACZONE='paneleBoczne|importMailaSzczegolow|ochronaSzczegolow|wydajnoscSzczegolow|podgladSzczegolow|checklistyPaczek|backupMigracjiE4|kontekstUzytkownika|resetowanieHasel'
+          # Wyłączone: pliki z wymaganego zestawu CI (ci.yml), testy natywne/usługi kont (Windows + Rust)
+          # oraz dyplomyCzcionka (wymaga czcionki Segoe Print, dostępnej tylko w Windows).
+          WYLACZONE='paneleBoczne|importMailaSzczegolow|ochronaSzczegolow|wydajnoscSzczegolow|podgladSzczegolow|checklistyPaczek|backupMigracjiE4|kontekstUzytkownika|resetowanieHasel|dyplomyCzcionka'
           PLIKI=$(ls testy/*.przegladarka.test.mjs | grep -v -E "(${WYLACZONE})\.przegladarka\.test\.mjs")
           echo "$PLIKI"
           npm run test:e2e -- --test-concurrency=1 $PLIKI

@@ -27,7 +27,7 @@ Dane przeglądarki powstają w odizolowanych kontekstach testowych. Testy zakła
 | 2. Szerszy regresyjny | wszystkie pozostałe `*.przegladarka.test.mjs` poza natywnymi (ok. 24 plików) | ręcznie, raz w tygodniu i po zmianie workflow; przed większą zmianą w danym module | `.github/workflows/e2e-rozszerzone.yml` |
 | 3. Natywne Windows | `test:konta:desktop`, `test:konta:demo`, `test:launcher`, build Tauri/MSIX, `odbior-natywny.yml` | na wydania i zmiany w `src-tauri/`, kontach desktop i dystrybucji | workflowy Windows |
 | 4. Usługa kont | `test:reset-hasel:przegladarka` (wymaga zbudowanej usługi testowej Rust) | przed zmianami w resetowaniu haseł i kontach | lokalnie / Windows |
-| 5. Specjalne środowisko | `prezentacje`: test automatycznego renderu wymaga zainstalowanego PowerPointa (w innych środowiskach jest pomijany) | ręcznie na Windows z Office | lokalnie |
+| 5. Specjalne środowisko | `prezentacje`: test automatycznego renderu wymaga zainstalowanego PowerPointa (w innych środowiskach jest pomijany); `dyplomyCzcionka`: wymaga czcionki Segoe Print (tylko Windows) | ręcznie na Windows | lokalnie |
 
 Zasada: nowy plik `*.przegladarka.test.mjs` trafia automatycznie do warstwy 2; do warstwy 1 przenosi się go świadomie (edycja `ci.yml`), bo wydłuża każdy PR.
 
