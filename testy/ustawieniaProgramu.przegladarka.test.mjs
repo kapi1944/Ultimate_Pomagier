@@ -10,7 +10,8 @@ const adres = process.env.POMAGIER_ADRES || 'http://localhost:5173'
 
 test('program: ustawienia domyślne, zachowanie zapisanych wartości, białe uchwyty i PDF', { timeout: 120000 }, async () => {
   const przegladarka = await chromium.launch({
-    ...(process.env.POMAGIER_PRZEGLADARKA ? { executablePath: process.env.POMAGIER_PRZEGLADARKA } : { channel: 'chrome' }),
+    // POMAGIER_CHROME to ścieżka do pliku wykonywalnego (jak w pozostałych testach); POMAGIER_PRZEGLADARKA jest nazwą kanału Playwright.
+    ...(process.env.POMAGIER_CHROME ? { executablePath: process.env.POMAGIER_CHROME } : { channel: 'chrome' }),
     headless: true,
   })
   try {

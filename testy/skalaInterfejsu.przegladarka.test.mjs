@@ -15,8 +15,12 @@ async function otworzUstawienia(strona) {
 
 async function oczekujSkali(strona, skala) {
   await strona.waitForFunction((wartosc) => Number(getComputedStyle(document.documentElement).zoom) === wartosc / 100, skala)
-  assert.equal(await strona.getByRole('slider', { name: 'Skala interfejsu', exact: true }).inputValue(), String(skala))
-  assert.equal(await strona.locator('.ustawienia__skala output').innerText(), `${skala}%`)
+  // Suwak i opis są odświeżane przez React po zastosowaniu zoomu, więc najpierw czekamy na ich zgodność.
+  const suwak = strona.getByRole('slider', { name: 'Skala interfejsu', exact: true })
+  const opis = strona.locator('.ustawienia__skala output')
+  for (let proba = 0; proba < 50 && (await suwak.inputValue() !== String(skala) || await opis.innerText() !== `${skala}%`); proba++) await strona.waitForTimeout(100)
+  assert.equal(await suwak.inputValue(), String(skala))
+  assert.equal(await opis.innerText(), `${skala}%`)
 }
 
 test('skala UI: kontrolki, skróty, podgląd, reset sekcji i trwały zapis', { timeout: 180000 }, async () => {
@@ -29,7 +33,8 @@ test('skala UI: kontrolki, skróty, podgląd, reset sekcji i trwały zapis', { t
     await strona.goto(adres)
     await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).click()
     await otworzUstawienia(strona)
-    await oczekujSkali(strona, 100)
+    // Domyślna skala interfejsu wynosi 85%; „Przywróć 100%” ustawia jawnie 100%.
+    await oczekujSkali(strona, 85)
     const suwak = strona.getByRole('slider', { name: 'Skala interfejsu', exact: true })
     for (const skala of [70, 85, 100, 115, 130]) {
       await suwak.fill(String(skala))
@@ -61,19 +66,20 @@ test('skala UI: kontrolki, skróty, podgląd, reset sekcji i trwały zapis', { t
     assert.equal(await strona.getByRole('button', { name: 'Zmniejsz skalę interfejsu' }).isDisabled(), true)
     assert.equal(await strona.evaluate(() => localStorage.getItem('ultimatePomagier.ustawieniaAplikacji.v1')), null)
     await strona.getByRole('button', { name: 'Przywróć tę sekcję', exact: true }).click()
-    await oczekujSkali(strona, 100)
-    await suwak.fill('85')
+    await oczekujSkali(strona, 85)
+    // Zapisujemy wartość inną niż domyślna, aby test dowodził trwałości zapisu.
+    await suwak.fill('100')
     await strona.getByRole('button', { name: 'Zapisz ustawienia', exact: true }).click()
     await strona.reload()
-    await strona.waitForFunction(() => getComputedStyle(document.documentElement).zoom === '0.85')
+    await strona.waitForFunction(() => getComputedStyle(document.documentElement).zoom === '1')
     await otworzUstawienia(strona)
-    await oczekujSkali(strona, 85)
+    await oczekujSkali(strona, 100)
     await suwak.fill('130')
     await strona.reload()
     await otworzUstawienia(strona)
-    await oczekujSkali(strona, 85)
-    await strona.getByRole('button', { name: 'Przywróć domyślne', exact: true }).click()
     await oczekujSkali(strona, 100)
+    await strona.getByRole('button', { name: 'Przywróć domyślne', exact: true }).click()
+    await oczekujSkali(strona, 85)
     await mkdir('tmp', { recursive: true })
     await strona.screenshot({ path: 'tmp/skala-ustawienia.png', fullPage: true })
     assert.deepEqual(bledy, [])
@@ -202,12 +208,26 @@ test('skala UI: panel kontroli jakości zachowuje szerokość i prawidłowo obs�
     strona.setDefaultTimeout(8000)
     await strona.goto(`${adres}/szkolenia-zamkniete/szczegoly-organizacyjne/nowe`)
     await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).click()
-    const panel = strona.getByRole('complementary', { name: 'Panel kontroli jakosci' })
+    // Geometrię mierzy się na panelu wewnątrz <dialog>, który na desktopie ma display: contents.
+    const panel = strona.locator('.szczegoly-panel-jakosci')
+    await panel.waitFor({ state: 'attached' })
     let zapisanaSzerokosc = null
     for (const skala of [70, 85, 100, 115, 130]) {
       await strona.evaluate(async (skala) => (await import('/src/aplikacja/ustawienia/skalaInterfejsu.ts')).zastosujSkaleInterfejsu(skala), skala)
-      if (!(await strona.locator('.szczegoly-panel-jakosci').getAttribute('class')).includes('szczegoly-panel-jakosci--otwarty')) await strona.getByRole('button', { name: 'Kontrola jakości', exact: true }).click()
+      // Poniżej 1120 jednostek układu panel jest wysuwaną szufladą (dialog modalny bez uchwytu szerokości).
+      const czyMobilny = await strona.evaluate(() => document.querySelector('.szczegoly-organizacyjne').clientWidth < 1120)
+      await strona.locator('.szczegoly-organizacyjne--panel-mobilny').waitFor({ state: czyMobilny ? 'attached' : 'detached' })
+      if (!(await panel.getAttribute('class')).includes('szczegoly-panel-jakosci--otwarty')) await strona.getByRole('button', { name: 'Kontrola jakości', exact: true }).click()
       await panel.waitFor()
+      if (czyMobilny) {
+        assert.equal(await strona.getByRole('dialog', { name: 'Panel kontroli jakosci' }).getAttribute('aria-modal'), 'true', `Panel nie jest szufladą modalną przy ${skala}%`)
+        assert.equal(await panel.getByRole('separator', { name: 'Zmień szerokość panelu' }).isVisible(), false, `Uchwyt szerokości widoczny w szufladzie przy ${skala}%`)
+        const obrysSzuflady = await panel.boundingBox()
+        assert.ok(obrysSzuflady.width <= 480 * skala / 100 + 1 && obrysSzuflady.x >= 0 && obrysSzuflady.x + obrysSzuflady.width <= 1441 && obrysSzuflady.y >= 0 && obrysSzuflady.y + obrysSzuflady.height <= 961, `Szuflada poza oknem przy ${skala}%: ${JSON.stringify(obrysSzuflady)}`)
+        await panel.getByRole('button', { name: 'Schowaj panel', exact: true }).click()
+        await panel.waitFor({ state: 'hidden' })
+        continue
+      }
       if (zapisanaSzerokosc !== null) assert.equal(await strona.evaluate(() => Number(localStorage.getItem('ultimatePomagier.panelJakosci.szerokosc'))), zapisanaSzerokosc)
       const szerokosc = await panel.evaluate((element) => parseFloat(getComputedStyle(element).width))
       const docelowa = szerokosc >= 580 ? szerokosc - 20 : szerokosc + 20

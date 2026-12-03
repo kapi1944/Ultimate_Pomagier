@@ -20,6 +20,8 @@ test('Windows Chrome: kartoteka, import, edycja zbiorcza, eksport, kopia, podgl�
     const strona = await kontekst.newPage(), bledy = []
     strona.on('pageerror', (blad) => bledy.push(blad.message))
     await strona.goto(adres)
+    // Widoki są ładowane leniwie, więc formularz logowania pojawia się dopiero po nawigacji.
+    await strona.locator('input[type="password"]').waitFor()
     assert.equal(await strona.locator('input[type="password"]').count(), 1)
     assert.equal(await strona.locator('input[type="radio"]').count(), 0)
     await strona.getByLabel('Login lub adres e-mail').fill('test@example.test')

@@ -26,6 +26,8 @@ test('sortowanie kont: wyróżnienie, kierunek, filtry, zaznaczenie, motywy i kl
     strona.on('pageerror', (blad) => bledy.push(blad.message))
     await strona.goto(adres)
     await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).click()
+    // Grubość obrysu fokusu (3px) jest mierzona przy skali 100%, a domyślna skala interfejsu wynosi 85%.
+    await strona.evaluate(async () => (await import('/src/aplikacja/ustawienia/skalaInterfejsu.ts')).zastosujSkaleInterfejsu(100))
     await strona.getByRole('button', { name: 'Otwórz menu', exact: true }).click()
     await strona.getByRole('button', { name: 'Pełne', exact: true }).click()
     await strona.getByRole('button', { name: 'Użytkownicy', exact: true }).click()

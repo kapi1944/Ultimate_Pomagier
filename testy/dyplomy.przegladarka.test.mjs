@@ -19,7 +19,7 @@ test(`dyplomy: proporcje logo ${motywKoloru}, podpis ${czyPodpis} w PDF odpowiad
       uczestnicy: [{ id: 'anna', imieNazwisko: 'Anna Kowalska', numerRejestru: 'D/001/2026', idDodatkuGornego: '', idDodatkuDolnego: '', drugaStrona: false }],
     })), motywKoloru)
     await strona.reload()
-    if (await strona.getByRole('button', { name: 'Zaloguj', exact: true }).isVisible()) await strona.getByRole('button', { name: 'Zaloguj', exact: true }).click()
+    await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).click()
     await strona.getByRole('heading', { name: 'Generator Dyplomów', exact: true }).waitFor()
     const przelacznikPodpisu = strona.getByRole('switch', { name: 'Gotowy podpis organizatora (SEMPER)', exact: true })
     assert.equal(await przelacznikPodpisu.isChecked(), false)
@@ -35,6 +35,8 @@ test(`dyplomy: proporcje logo ${motywKoloru}, podpis ${czyPodpis} w PDF odpowiad
     const selektorLogo = czyPodpis ? '.dyplom-kartka__organizator-z-podpisem' : '.dyplom-kartka__logo-semper'
     const logo = kartka.locator(selektorLogo)
     await logo.locator('img').evaluate((obraz) => obraz.decode())
+    // Dok aplikacji jest przypięty do dołu okna i zasłaniałby dolną część podglądu na zrzucie ekranu.
+    await logo.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const zrzut = (await strona.screenshot({ fullPage: true })).toString('base64')
     const geometria = await logo.evaluate((element) => {
       const ramka = element.getBoundingClientRect()
@@ -120,7 +122,7 @@ test('dyplomy: puste pozycje, przesunięcie logotypów, odczyt szkicu i eksport'
       dodatki: [{ id: 'gora', typ: 'tekst', tekst: 'GÓRNE LOGO', nazwa: 'Góra' }, { id: 'dol', typ: 'tekst', tekst: 'DOLNE LOGO', nazwa: 'Dół' }],
     })))
     await strona.reload()
-    if (await strona.getByRole('button', { name: 'Zaloguj', exact: true }).isVisible()) await strona.getByRole('button', { name: 'Zaloguj', exact: true }).click()
+    await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).click()
     await strona.getByRole('heading', { name: 'Generator Dyplomów', exact: true }).waitFor()
     await strona.getByLabel('Liczba pustych dyplomów', { exact: true }).fill('3')
     await strona.getByRole('button', { name: '+ Dodaj puste dyplomy', exact: true }).click()
