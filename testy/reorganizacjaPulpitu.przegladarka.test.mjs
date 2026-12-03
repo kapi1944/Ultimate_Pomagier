@@ -5,7 +5,7 @@ const wymagaj = createRequire(import.meta.url)
 const { chromium } = wymagaj(process.env.POMAGIER_PLAYWRIGHT || 'playwright')
 
 test('Pulpit: kolejność, rutyny, zapis wykonania, daty, palety i skale', { timeout: 90000 }, async () => {
-  const przegladarka = await chromium.launch({ executablePath: process.env.POMAGIER_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true })
+  const przegladarka = await chromium.launch({ ...(process.env.POMAGIER_CHROME ? { executablePath: process.env.POMAGIER_CHROME } : { channel: 'chrome' }), headless: true })
   try {
     const strona = await przegladarka.newPage({ viewport: { width: 1500, height: 870 }, timezoneId: 'Europe/Warsaw', hasTouch: true })
     await strona.clock.install({ time: new Date('2026-11-02T11:00:00Z') })
