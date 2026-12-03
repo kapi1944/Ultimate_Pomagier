@@ -61,7 +61,8 @@ test('monitor na Pulpicie: źródła, filtry, statusy, responsywność, ogranicz
     const postep = kompletowana.locator('dl > div').filter({ has: strona.getByText('Przygotowane pozycje', { exact: true }) }).locator('dd')
     assert.equal(await postep.innerText(), '0 / 1')
     await kompletowana.locator('.monitor-wysylek__dokumenty > summary').click()
-    assert.match(await kompletowana.locator('details ul').innerText(), /Prezentacje/)
+    // Pierwsza pozycja katalogu domyślnego to „Podręczniki / materiały szkoleniowe” (pozycja „Prezentacje” usunięta w c8c9722).
+    assert.match(await kompletowana.locator('details ul').innerText(), /Podręczniki \/ materiały szkoleniowe/)
     await drugaKarta.evaluate(async () => {
       const { pobierzChecklistePaczki, zapiszChecklistePaczki } = await import('/src/moduly/dokumenty/generatory/checklisty_paczek/rejestrChecklistPaczek.ts')
       const dokument = pobierzChecklistePaczki('checklista-monitora-1')
