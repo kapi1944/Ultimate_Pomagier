@@ -12,6 +12,8 @@ test('menu: hierarchia, zawijanie, aktywność, klawiatura i zwijanie', { timeou
     const strona = await przegladarka.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
     await strona.goto(adres)
     await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).click()
+    // Geometria wcięć jest wyrażona w pikselach przy skali 100%, a domyślna skala interfejsu wynosi 85%.
+    await strona.evaluate(async () => (await import('/src/aplikacja/ustawienia/skalaInterfejsu.ts')).zastosujSkaleInterfejsu(100))
     const menu = strona.getByRole('complementary', { name: 'Menu główne' })
     await strona.getByRole('button', { name: 'Otwórz menu', exact: true }).click()
     await menu.getByRole('button', { name: /Przypnij Menu/ }).click()

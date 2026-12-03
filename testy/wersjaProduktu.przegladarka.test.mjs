@@ -5,7 +5,8 @@ import { pobierzInformacjeOWersji } from '../skrypty/informacjeOWersji.mjs'
 
 const wymagaj = createRequire(import.meta.url)
 const { chromium } = wymagaj(process.env.POMAGIER_PLAYWRIGHT || 'playwright')
-const adres = process.env.POMAGIER_ADRES || 'http://127.0.0.1:15241'
+// Test dotyczy zbudowanego frontendu produkcyjnego (npm run build), a nie serwera demonstracyjnego.
+const adres = process.env.POMAGIER_ADRES_PODGLADU_PRODUKCJI || process.env.POMAGIER_ADRES || 'http://127.0.0.1:15241'
 
 test('produkcyjny frontend ma aktualne źródła i nie otwiera sesji demonstracyjnej', { timeout: 30000 }, async () => {
   const przegladarka = await chromium.launch({ channel: 'chrome', headless: true })
@@ -20,7 +21,7 @@ test('produkcyjny frontend ma aktualne źródła i nie otwiera sesji demonstracy
     assert.equal(await strona.getByRole('heading', { name: informacje.nazwaProduktu, exact: true }).isVisible(), true)
     assert.equal(await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).count(), 0)
     assert.equal(await strona.getByRole('radio').count(), 0)
-    assert.equal(await strona.getByText('Usługa uwierzytelniania nie została skonfigurowana. Logowanie produkcyjne jest niedostępne.', { exact: true }).isVisible(), true)
+    assert.equal(await strona.getByText('Logowanie wymaga skonfigurowanej lokalnej usługi kont lub aplikacji natywnej. Bez zaufanej warstwy logowanie produkcyjne jest niedostępne.', { exact: true }).isVisible(), true)
     const metadane = await (await strona.request.get(`${adres}/wersja.json`)).json()
     assert.deepEqual(metadane, informacje)
     assert.equal((await (await strona.request.get(`${adres}/tryb-frontendu.json`)).json()).tryb, 'produkcyjny')
