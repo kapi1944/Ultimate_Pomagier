@@ -1,0 +1,47 @@
+name: E2E rozszerzone
+
+# Szerszy zestaw regresyjny testów przeglądarkowych, który nie należy do wymaganego zestawu CI (ci.yml).
+# Uruchamiany ręcznie, raz w tygodniu oraz po zmianie tego pliku — nie przy każdym PR.
+# Repozytorium jest publiczne, więc standardowe runnery GitHub nie zużywają płatnych minut.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/e2e-rozszerzone.yml'
+
+concurrency:
+  group: e2e-rozszerzone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regresja:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Pobranie repozytorium
+        uses: actions/checkout@v7
+      - name: Konfiguracja Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Instalacja zależności
+        run: npm ci
+      - name: Build produkcyjny (dla testu wersji produktu)
+        run: npm run build
+      - name: Testy przeglądarkowe spoza wymaganego zestawu CI
+        env:
+          # aktualizacjeDesktop i dystrybucja domyślnie szukają Microsoft Edge; na runnerze używamy Chrome.
+          POMAGIER_PRZEGLADARKA: chrome
+        run: |
+          # Wyłączone: pliki z wymaganego zestawu CI (ci.yml), testy natywne/usługi kont (Windows + Rust)
+          # oraz dyplomyCzcionka (wymaga czcionki Segoe Print, dostępnej tylko w Windows).
+          WYLACZONE='paneleBoczne|importMailaSzczegolow|ochronaSzczegolow|wydajnoscSzczegolow|podgladSzczegolow|checklistyPaczek|backupMigracjiE4|kontekstUzytkownika|resetowanieHasel|dyplomyCzcionka'
+          PLIKI=$(ls testy/*.przegladarka.test.mjs | grep -v -E "(${WYLACZONE})\.przegladarka\.test\.mjs")
+          echo "$PLIKI"
+          npm run test:e2e -- --test-concurrency=1 $PLIKI
