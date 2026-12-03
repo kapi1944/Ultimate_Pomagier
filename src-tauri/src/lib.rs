@@ -71,6 +71,7 @@ fn informacje_o_platformie() -> serde_json::Value {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn uruchom() {
+    let kontekst = tauri::generate_context!();
     let konstruktor = tauri::Builder::default()
         .setup(|aplikacja| {
             #[cfg(desktop)]
@@ -95,16 +96,20 @@ pub fn uruchom() {
     #[cfg(target_os = "android")]
     let konstruktor = konstruktor.plugin(zapis_pdf_android::wtyczka());
     #[cfg(desktop)]
-    let konstruktor = konstruktor.plugin(tauri_plugin_single_instance::init(|aplikacja, _, _| {
-        if let Some(okno) = aplikacja
-            .get_webview_window("obszar")
-            .or_else(|| aplikacja.get_webview_window("main"))
-        {
-            let _ = okno.unminimize();
-            let _ = okno.show();
-            let _ = okno.set_focus();
-        }
-    }));
+    let konstruktor = if konta_desktop::czy_izolowany_test(&kontekst.config().identifier) {
+        konstruktor
+    } else {
+        konstruktor.plugin(tauri_plugin_single_instance::init(|aplikacja, _, _| {
+            if let Some(okno) = aplikacja
+                .get_webview_window("obszar")
+                .or_else(|| aplikacja.get_webview_window("main"))
+            {
+                let _ = okno.unminimize();
+                let _ = okno.show();
+                let _ = okno.set_focus();
+            }
+        }))
+    };
     #[cfg(all(desktop, not(feature = "sklep-microsoft")))]
     let konstruktor = konstruktor.plugin(
         tauri_plugin_updater::Builder::new()
@@ -133,6 +138,6 @@ pub fn uruchom() {
         pakiety_pdf::zapisz_pakiet_pdf
     ]);
     konstruktor
-        .run(tauri::generate_context!())
+        .run(kontekst)
         .expect("Nie udało się uruchomić Ultimate Pomagiera");
 }

@@ -17,7 +17,7 @@ export default defineConfig(({ mode: trybVite, command: polecenie, isPreview: cz
     // co przebudowuje cache zależności i tworzy drugą kopię Reacta ("Invalid hook call").
     resolve: { dedupe: ['react', 'react-dom'] },
     optimizeDeps: { include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-dev-runtime', '@tiptap/react', '@tiptap/starter-kit', '@tiptap/extension-placeholder', '@tiptap/extension-underline'] },
-    server: { watch: { ignored: ['**/src-tauri/target/**', '**/src-tauri/konta/target/**', '**/src-tauri/gen/**', '**/.desktop-tools/**', '**/.desktop-icons/**', '**/wydanie-desktop/**', '**/wydanie-android/**', '**/wydanie-web/**', '**/wydanie-publikacja/**'] } },
+    server: { watch: { ignored: ['**/src-tauri/target/**', '**/src-tauri/konta/target/**', '**/src-tauri/gen/**', '**/tmp/wv-*/**', '**/.desktop-tools/**', '**/.desktop-icons/**', '**/wydanie-desktop/**', '**/wydanie-android/**', '**/wydanie-web/**', '**/wydanie-publikacja/**'] } },
     define: {
       __INFORMACJE_O_WERSJI__: JSON.stringify(informacjeOWersji),
       'import.meta.env.POMAGIER_SERWER_DEMONSTRACYJNY': JSON.stringify(polecenie === 'serve' && !czyPodglad && trybFrontendu.tryb === 'demonstracyjny'),

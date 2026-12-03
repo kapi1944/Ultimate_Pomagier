@@ -1,26 +1,35 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { spawn } from 'node:child_process'
-import { mkdtemp, readdir, readFile, mkdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { access, readdir, readFile } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { setTimeout as odczekaj } from 'node:timers/promises'
+import { przygotujSrodowiskoWebView2 } from './srodowiskoWebView2.mjs'
 const wymagaj = createRequire(import.meta.url)
 const { chromium } = wymagaj(process.env.POMAGIER_PLAYWRIGHT || 'playwright')
 
-test('Windows WebView2: pierwsza konfiguracja offline, profile, trwałość, zmiana hasła i zapamiętana sesja', { timeout: 240000, skip: process.platform !== 'win32' }, async () => {
-  const katalog = await mkdtemp(join(tmpdir(), 'pomagier-natywne-konta-'))
+test('Windows WebView2: pierwsza konfiguracja offline, profile, trwałość, zmiana hasła i zapamiętana sesja', { timeout: 420000, skip: process.platform !== 'win32' }, async (kontekstTestu) => {
+  const srodowisko = await przygotujSrodowiskoWebView2(kontekstTestu)
+  const { katalog } = srodowisko
+  const nazwaZadania = `Zadanie zapisane offline przed restartem (${basename(srodowisko.katalog)})`
   const polaczenia = new Map()
   let proces
-  async function uruchom() {
-    proces = spawn(process.env.POMAGIER_EXE_DESKTOP || resolve('src-tauri/target/konta-testy/debug/ultimate-pomagier.exe'), [], { windowsHide: true, env: { ...process.env, POMAGIER_KATALOG_TESTOWY: katalog, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const plikAplikacji = resolve('src-tauri/target/konta-testy/debug/ultimate-pomagier.exe')
+  await access(plikAplikacji).catch((blad) => {
+    throw new Error(`Brak testowego Pomagiera (${plikAplikacji}). Uruchom npm run test:konta:desktop.`, { cause: blad })
+  })
+  function uruchom() {
+    proces = srodowisko.uruchom(plikAplikacji)
   }
   async function znajdz(etykieta) {
-    const koniec = Date.now() + 45000
+    const koniec = Date.now() + 90000
     while (Date.now() < koniec) {
-      if (proces.exitCode !== null) throw new Error('Testowy proces Tauri zakończył się przed otwarciem widoku.')
-      const pliki = await readdir(katalog, { recursive: true }).catch(() => [])
+      if (!proces.pid || proces.exitCode !== null || proces.signalCode !== null) {
+        throw new Error(srodowisko.opisz('Testowy proces Tauri nie otworzył widoku.'))
+      }
+      const pliki = await readdir(katalog, { recursive: true }).catch((blad) => {
+        throw new Error(srodowisko.opisz(`Nie można odczytać danych WebView2: ${blad.message}`), { cause: blad })
+      })
       for (const plik of pliki.filter((plik) => plik.endsWith('DevToolsActivePort'))) {
         const port = Number((await readFile(join(katalog, plik), 'utf8').catch(() => '')).split('\n')[0])
         if (!port) continue
@@ -34,16 +43,33 @@ test('Windows WebView2: pierwsza konfiguracja offline, profile, trwałość, zmi
       }
       await odczekaj(200)
     }
-    throw new Error(`Nie odnaleziono natywnego widoku: ${etykieta}.`)
+    throw new Error(srodowisko.opisz(`Nie odnaleziono natywnego widoku: ${etykieta}.`))
   }
   async function zamknij(strona) {
+    const przegladarka = strona.context().browser()
+    const sesjaCDP = await przegladarka.newBrowserCDPSession()
+    const { processInfo: procesyWebView2 } = await sesjaCDP.send('SystemInfo.getProcessInfo')
+    await sesjaCDP.detach()
+    const pidWebView2 = procesyWebView2.find(({ type }) => type === 'browser')?.id
+    assert.ok(pidWebView2, 'Brak identyfikatora procesu WebView2 dla profilu testowego.')
     await strona.evaluate(() => window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'obszar' })).catch(() => undefined)
-    await Promise.race([new Promise((rozwiaz) => { if (proces.exitCode !== null) rozwiaz(); else proces.once('exit', rozwiaz) }), odczekaj(10000).then(() => { throw new Error('Nie zamknięto aplikacji Windows.') })])
+    for (let proba = 0; proba < 50 && proces.exitCode === null; proba++) await odczekaj(200)
+    assert.equal(proces.exitCode, 0, srodowisko.opisz('Aplikacja Windows nie zamknęła się poprawnie.'))
+    for (let proba = 0; proba < 50; proba++) {
+      try {
+        process.kill(pidWebView2, 0)
+      } catch (blad) {
+        if (blad.code === 'ESRCH') return
+        throw blad
+      }
+      await odczekaj(200)
+    }
+    throw new Error(srodowisko.opisz(`Proces WebView2 (${pidWebView2}) nadal używa profilu.`))
   }
   async function operacja(strona, operacja, dane = {}) { return strona.evaluate(({ operacja, dane }) => window.__TAURI_INTERNALS__.invoke('operacja_konta', { operacja, dane }), { operacja, dane }) }
   const haslo = 'pierwsze-własne-hasło-testowe-123', nowe = 'zmienione-własne-hasło-testowe-456'
   try {
-    await uruchom()
+    uruchom()
     let strona = await znajdz('Pierwsza konfiguracja konta lokalnego')
     await strona.evaluate(() => localStorage.setItem('ultimatePomagier.daneMigracyjneTest', 'ORYGINALNE DANE DO PRZENIESIENIA'))
     await strona.reload()
@@ -58,21 +84,22 @@ test('Windows WebView2: pierwsza konfiguracja offline, profile, trwałość, zmi
     await strona.getByLabel(/Przenieś istniejące dane tego urządzenia/).check()
     await strona.getByRole('button', { name: 'Utwórz konto lokalne', exact: true }).click()
     strona = await znajdz('Pulpit')
-    assert.deepEqual(await strona.evaluate(() => window.__TAURI_INTERNALS__.invoke('informacje_o_platformie')), { system: 'windows', architektura: 'x86_64' })
+    assert.deepEqual(await strona.evaluate(() => window.__TAURI_INTERNALS__.invoke('informacje_o_platformie')), { system: 'windows', architektura: 'x86_64', sklepMicrosoft: false })
+    await access(join(katalog, 'konta', 'konta.sqlite3'))
     assert.equal(await strona.evaluate(() => window.__TAURI_INTERNALS__.invoke('czy_aktualizacje_dostepne')), false)
     assert.equal(await strona.evaluate(() => localStorage.getItem('ultimatePomagier.daneMigracyjneTest')), 'ORYGINALNE DANE DO PRZENIESIENIA')
     await strona.context().setOffline(true)
     await strona.getByRole('button', { name: '+ Dodaj zadanie', exact: true }).click()
-    await strona.getByLabel('Nazwa zadania', { exact: true }).fill('Zadanie zapisane offline przed restartem')
+    await strona.getByLabel('Nazwa zadania', { exact: true }).fill(nazwaZadania)
     await strona.locator('#pulpit-rodzaj-terminu-zadania').selectOption('BRAK_GODZINY')
     await strona.getByRole('button', { name: 'Zapisz', exact: true }).click()
-    await strona.getByText('Zadanie zapisane offline przed restartem', { exact: true }).first().waitFor()
+    await strona.getByText(nazwaZadania, { exact: true }).first().waitFor()
     await strona.evaluate(() => { localStorage.setItem('ultimatePomagier.testTrwalosci', JSON.stringify({ dokument: 'DANE WŁAŚCICIELA', ustawienie: 73 })) })
     await zamknij(strona)
-    await uruchom()
+    uruchom()
     strona = await znajdz('Pulpit')
-    await strona.getByText('Zadanie zapisane offline przed restartem', { exact: true }).waitFor()
-    assert.equal(await strona.evaluate(() => JSON.parse(localStorage.getItem('ultimatePomagier.testTrwalosci')).ustawienie), 73)
+    assert.equal(await strona.evaluate(() => JSON.parse(localStorage.getItem('ultimatePomagier.testTrwalosci'))?.ustawienie), 73, 'Brak danych zapisanych w profilu przed restartem.')
+    await strona.getByText(nazwaZadania, { exact: true }).waitFor()
     assert.equal(await strona.evaluate(() => window.__TAURI_INTERNALS__.metadata.currentWindow.label), 'obszar')
     await strona.getByRole('button', { name: 'Profil', exact: true }).click()
     await strona.getByRole('button', { name: 'Zmień własne hasło', exact: true }).click()
@@ -109,11 +136,8 @@ test('Windows WebView2: pierwsza konfiguracja offline, profile, trwałość, zmi
     await strona.getByRole('button', { name: 'Zaloguj', exact: true }).click()
     strona = await znajdz('Pulpit')
     assert.equal(await strona.evaluate(() => JSON.parse(localStorage.getItem('ultimatePomagier.testTrwalosci')).ustawienie), 73)
-    await mkdir('tmp/konta-desktop', { recursive: true })
-    await strona.screenshot({ path: 'tmp/konta-desktop/konto-lokalne.png' })
     await zamknij(strona)
   } finally {
-    if (proces?.exitCode === null) proces.kill()
     for (const polaczenie of polaczenia.values()) await polaczenie.close().catch(() => undefined)
   }
 })

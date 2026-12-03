@@ -11,6 +11,18 @@ pub struct StanKont {
     komunikat_sesji: Mutex<String>,
     katalog: PathBuf,
 }
+
+pub fn czy_izolowany_test(identyfikator: &str) -> bool {
+    let identyfikator_testu = if cfg!(feature = "demo-desktop") {
+        "pl.ultimatepomagier.desktop.demo"
+    } else {
+        "pl.ultimatepomagier.desktop.testy"
+    };
+    cfg!(all(windows, debug_assertions))
+        && identyfikator == identyfikator_testu
+        && std::env::var_os("POMAGIER_KATALOG_TESTOWY").is_some()
+}
+
 pub fn przygotuj(aplikacja: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if cfg!(feature = "demo-desktop") && !aplikacja.config().identifier.ends_with(".demo") {
         return Err(std::io::Error::other(
@@ -22,7 +34,14 @@ pub fn przygotuj(aplikacja: &mut tauri::App) -> Result<(), Box<dyn std::error::E
     #[cfg(debug_assertions)]
     let katalog = std::env::var_os("POMAGIER_KATALOG_TESTOWY")
         .map(PathBuf::from)
-        .map(|katalog| katalog.join(&aplikacja.config().identifier).join("konta"))
+        .map(|katalog| {
+            if !cfg!(feature = "demo-desktop") && czy_izolowany_test(&aplikacja.config().identifier)
+            {
+                katalog.join("konta")
+            } else {
+                katalog.join(&aplikacja.config().identifier).join("konta")
+            }
+        })
         .unwrap_or(katalog);
     std::fs::create_dir_all(&katalog)?;
     let mut komunikat_sesji = String::new();
@@ -215,6 +234,27 @@ pub async fn otworz_obszar_konta(
         .join(pomagier_konta::klucz_profilu(id));
     std::fs::create_dir_all(&katalog)
         .map_err(|_| "Nie udało się przygotować magazynu danych konta.")?;
+    #[cfg(all(windows, debug_assertions))]
+    let czy_test = czy_izolowany_test(&aplikacja.config().identifier);
+    #[cfg(all(windows, debug_assertions))]
+    if czy_test {
+        let proba = katalog.join("proba-zapisu");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&proba)
+            .and_then(|mut plik| {
+                let zapis = std::io::Write::write_all(&mut plik, b"1");
+                drop(plik);
+                zapis.and(std::fs::remove_file(proba))
+            })
+            .map_err(|blad| {
+                format!(
+                    "Brak zapisu przed startem WebView2 ({}): {blad}",
+                    katalog.display()
+                )
+            })?;
+    }
     let mut konfiguracja = aplikacja.config().app.windows[0].clone();
     konfiguracja.label = "obszar".into();
     konfiguracja.width = 1500.0;
@@ -226,9 +266,15 @@ pub async fn otworz_obszar_konta(
     if aplikacja.get_webview_window("obszar").is_none() {
         WebviewWindowBuilder::from_config(&aplikacja, &konfiguracja)
             .map_err(|_| "Nie udało się przygotować okna konta.")?
-            .data_directory(katalog)
+            .data_directory(katalog.clone())
             .build()
-            .map_err(|_| "Nie udało się otworzyć obszaru konta.")?;
+            .map_err(|_blad| {
+                #[cfg(all(windows, debug_assertions))]
+                if czy_test {
+                    eprintln!("Inicjalizacja WebView2 ({}): {_blad:?}", katalog.display());
+                }
+                "Nie udało się otworzyć obszaru konta."
+            })?;
     }
     okno.destroy()
         .map_err(|_| "Nie udało się zamknąć ekranu logowania.".into())
