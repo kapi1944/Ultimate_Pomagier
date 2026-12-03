@@ -15,8 +15,12 @@ async function otworzUstawienia(strona) {
 
 async function oczekujSkali(strona, skala) {
   await strona.waitForFunction((wartosc) => Number(getComputedStyle(document.documentElement).zoom) === wartosc / 100, skala)
-  assert.equal(await strona.getByRole('slider', { name: 'Skala interfejsu', exact: true }).inputValue(), String(skala))
-  assert.equal(await strona.locator('.ustawienia__skala output').innerText(), `${skala}%`)
+  // Suwak i opis są odświeżane przez React po zastosowaniu zoomu, więc najpierw czekamy na ich zgodność.
+  const suwak = strona.getByRole('slider', { name: 'Skala interfejsu', exact: true })
+  const opis = strona.locator('.ustawienia__skala output')
+  for (let proba = 0; proba < 50 && (await suwak.inputValue() !== String(skala) || await opis.innerText() !== `${skala}%`); proba++) await strona.waitForTimeout(100)
+  assert.equal(await suwak.inputValue(), String(skala))
+  assert.equal(await opis.innerText(), `${skala}%`)
 }
 
 test('skala UI: kontrolki, skróty, podgląd, reset sekcji i trwały zapis', { timeout: 180000 }, async () => {

@@ -113,7 +113,7 @@ test('oś: zakres, kompresja, podgląd, współrzędne, wyjątki widoku i uprawn
 })
 
 test('harmonogram: formularze, wspólne wykonania, czas i bloki, daty, kurier, motywy i skale', { timeout: 180000 }, async () => {
-  const przegladarka = await chromium.launch({ executablePath: process.env.POMAGIER_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true })
+  const przegladarka = await chromium.launch({ ...(process.env.POMAGIER_CHROME ? { executablePath: process.env.POMAGIER_CHROME } : { channel: 'chrome' }), headless: true })
   try {
     const strona = await przegladarka.newPage({ viewport: { width: 1500, height: 900 }, timezoneId: 'Europe/Warsaw', hasTouch: true })
     const bledy = []
@@ -229,7 +229,7 @@ test('harmonogram: formularze, wspólne wykonania, czas i bloki, daty, kurier, m
 })
 
 test('Plan dnia rozdziela warstwy i zachowuje rutyny przy zmianach granic bloków', { timeout: 90000 }, async () => {
-  const przegladarka = await chromium.launch({ executablePath: process.env.POMAGIER_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true })
+  const przegladarka = await chromium.launch({ ...(process.env.POMAGIER_CHROME ? { executablePath: process.env.POMAGIER_CHROME } : { channel: 'chrome' }), headless: true })
   try {
     const strona = await przegladarka.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true })
     await strona.clock.setFixedTime(new Date('2026-11-02T12:30:00Z'))
