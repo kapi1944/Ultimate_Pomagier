@@ -14,12 +14,15 @@ const przyciskPrzywrocenia = 'Przywróć dane i zdjęcia z kopii E4'
 async function otworzUstawieniaDanych(strona) {
   strona.setDefaultTimeout(75000)
   strona.setDefaultNavigationTimeout(75000)
-  if (!strona.url().startsWith(adres)) await strona.goto(adres, { waitUntil: 'domcontentloaded' })
+  if (!strona.url().startsWith(adres)) await strona.goto(adres, { waitUntil: 'commit' })
   const demo = strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true })
+  const otworzMenu = strona.getByRole('button', { name: 'Otwórz menu', exact: true })
   const ustawienia = strona.getByRole('button', { name: 'USTAWIENIA', exact: true })
   const dane = strona.getByRole('tab', { name: 'Dane i kopie', exact: true })
   await demo.or(ustawienia).waitFor()
   if (await demo.isVisible()) await demo.click()
+  await ustawienia.waitFor()
+  if (await otworzMenu.isVisible()) await otworzMenu.click()
   await ustawienia.click()
   await dane.click()
 }
@@ -63,6 +66,7 @@ test('eksport i odtworzenie E4 z UI zachowują zdjęcie po restarcie i pozwalaj�
     assert.equal(plik.includes('ultimatePomagier.sesjaUzytkownika.v1'), false)
     const bezZdjec = JSON.stringify({ ...zawartosc, zdjecia: [] })
     const niepelna = Buffer.from(JSON.stringify({ manifest: { ...archiwum.manifest, liczbaZdjec: 0, sha256: sha256(bezZdjec) }, zawartosc: bezZdjec }))
+    await przegladarka.close()
 
     cel = await chromium.launchPersistentContext(profil, opcje)
     let strona = cel.pages()[0]
@@ -86,7 +90,7 @@ test('eksport i odtworzenie E4 z UI zachowują zdjęcie po restarcie i pozwalaj�
     cel = await chromium.launchPersistentContext(profil, opcje)
     strona = cel.pages()[0]
     await otworzUstawieniaDanych(strona)
-    await strona.goto(`${adres}/dokumenty/checklisty-paczek/${id}`)
+    await strona.goto(`${adres}/dokumenty/checklisty-paczek/${id}`, { waitUntil: 'commit' })
     await strona.getByRole('button', { name: 'Kompletowanie paczki', exact: true }).click()
     const link = strona.getByRole('link', { name: 'Otwórz zapisane zdjęcie paczki' })
     await link.waitFor()
