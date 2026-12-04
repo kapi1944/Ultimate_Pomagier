@@ -18,8 +18,12 @@ function zaplanujRozgrzewkeKartotekiLokalizacji() {
 }
 
 async function uruchomAplikacje() {
-  const { odzyskajPrzerwaneOdtwarzanie } = await import('./wspolne/dane/backupDanych')
+  const { kluczOdtworzeniaE4, odzyskajPrzerwaneOdtwarzanie } = await import('./wspolne/dane/backupDanych')
   odzyskajPrzerwaneOdtwarzanie()
+  if (localStorage.getItem(kluczOdtworzeniaE4) !== null) {
+    const { odzyskajPrzerwaneOdtworzenieE4 } = await import('./wspolne/dane/odtwarzanieKopiiE4')
+    await odzyskajPrzerwaneOdtworzenieE4()
+  }
   await przygotujDaneDesktop()
   const { default: App } = await import('./App.tsx')
   const ustawienia = pobierzUstawieniaAplikacji()
