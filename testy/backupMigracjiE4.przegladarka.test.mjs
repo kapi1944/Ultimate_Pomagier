@@ -25,7 +25,7 @@ test('kopia E4 zachowuje dane i zdjęcia, odrzuca zmiany i analizuje plik bez za
       } }], historia: [{ id: 'historia-1' }] })
       const kluczSesji = 'ultimatePomagier.sesjaUzytkownika.v1'
       localStorage.setItem(kluczRejestruDokumentow, zapis)
-      localStorage.setItem('test-E4-inny-modul', 'dane modułu')
+      localStorage.setItem('ultimatePomagier.zakupy.lokalizacje.v1', 'dane modułu')
       localStorage.setItem(kluczSesji, 'sesja-nie-do-eksportu')
       const bajty = atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGOUWBDAwMDAxAAGAAxSAQw3k/N7AAAAAElFTkSuQmCC')
       const plik = new File([Uint8Array.from(bajty, (znak) => znak.charCodeAt(0))], 'paczka.png', { type: 'image/png' })

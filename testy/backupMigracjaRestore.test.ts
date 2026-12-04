@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { odzyskajPrzerwaneOdtwarzanie, serializujPlikBackupu, sprawdzPlikBackupu } from '../src/wspolne/dane/backupDanych.ts'
 import { czyNalezyPrzypomniecOPelnymBackupu, kluczBackupuRejestruProgramow, kluczOstatniegoPelnegoBackupu, odczytajKopieLokalna, pobierzListeKopiiLokalnych, przywrocBackup, przywrocKopieLokalna, sprawdzBackup, sprawdzKopieLokalna, utworzBackup, utworzKopieLokalnaPrzedOperacja } from '../src/wspolne/dane/backupDanych.ts'
 import { analizujMigracjeStarszychDokumentow, wykonajMigracjeStarszychDokumentow } from '../src/wspolne/dokumenty/migracjaStarszychDokumentow.ts'
 import { utworzNowyDokument } from '../src/wspolne/dokumenty/modelDokumentu.ts'
@@ -19,7 +20,7 @@ globalThis.localStorage = {
 
 function ustawDane() {
   magazyn.set('ultimatePomagier.rejestrDokumentow.v1', JSON.stringify({ wersja: 3, dokumenty: [], kopieRobocze: [], autosave: [], historia: [], migracje: [] }))
-  magazyn.set('ultimatePomagier.uzytkownicy.v1', JSON.stringify([{ id: 'uzytkownik-testowy' }]))
+  magazyn.set('ultimate-pomagier.kartoteki.klienci', JSON.stringify([{ id: 'uzytkownik-testowy' }]))
   magazyn.set('ultimatePomagier.ustawieniaAplikacji.v1', JSON.stringify({ kontrast: 'wysoki' }))
 }
 
@@ -33,10 +34,10 @@ test('pełny i częściowy backup mają manifest oraz nie obejmują sesji', () =
   assert.equal(pelny.manifest.wersjaAplikacji, informacjeOWersji.wersja)
   assert.equal(sprawdzBackup(JSON.stringify({ ...pelny, manifest: { ...pelny.manifest, wersjaAplikacji: 'ultimate-pomagier-3.5' } })).poprawny, true)
   assert.ok(pelny.manifest.sumaKontrolna)
-  assert.ok(pelny.dane['ultimatePomagier.uzytkownicy.v1'])
+  assert.ok(pelny.dane['ultimate-pomagier.kartoteki.klienci'])
   assert.equal(pelny.dane['ultimatePomagier.sesjaUzytkownika.v1'], undefined)
   assert.ok(czesciowy.dane[kluczRejestruDokumentow])
-  assert.equal(czesciowy.dane['ultimatePomagier.uzytkownicy.v1'], undefined)
+  assert.equal(czesciowy.dane['ultimate-pomagier.kartoteki.klienci'], undefined)
 })
 
 test('walidacja odrzuca uszkodzony backup i nieobsługiwaną wersję', () => {
@@ -44,6 +45,104 @@ test('walidacja odrzuca uszkodzony backup i nieobsługiwaną wersję', () => {
   assert.equal(sprawdzBackup('{uszkodzony').poprawny, false)
   assert.equal(sprawdzBackup(JSON.stringify({ ...backup, manifest: { ...backup.manifest, wersjaFormatu: 99 } })).poprawny, false)
   assert.equal(sprawdzBackup(JSON.stringify({ ...backup, manifest: { ...backup.manifest, sumaKontrolna: '00000000' } })).poprawny, false)
+})
+
+test('manifest dopuszcza tylko znane sekcje i jedno zgodne powiązanie każdego klucza', () => {
+  magazyn.clear(); ustawDane()
+  const plik = utworzBackup()
+  const proby = [
+    (kopia: typeof plik) => { delete kopia.manifest.sekcje.DOKUMENTY; delete kopia.manifest.liczbaRekordow.DOKUMENTY },
+    (kopia: typeof plik) => { kopia.manifest.sekcje.INNA = []; kopia.manifest.liczbaRekordow.INNA = 0 },
+    (kopia: typeof plik) => { kopia.manifest.sekcje.DOKUMENTY.push('ultimate-pomagier.ankiety.szkic') },
+    (kopia: typeof plik) => { kopia.manifest.sekcje.USTAWIENIA.push('ultimatePomagier.sesjaUzytkownika.v1') },
+    (kopia: typeof plik) => { kopia.manifest.sekcje.KARTOTEKI = kopia.manifest.sekcje.DOKUMENTY; kopia.manifest.sekcje.DOKUMENTY = [] },
+    (kopia: typeof plik) => { kopia.manifest.sekcje.DOKUMENTY.push(kluczRejestruDokumentow) },
+    (kopia: typeof plik) => { kopia.manifest.sekcje.USTAWIENIA.push(kluczRejestruDokumentow) },
+    (kopia: typeof plik) => { Object.assign(kopia.manifest, { sekcje: [] }) },
+  ]
+  assert.equal(sprawdzBackup(JSON.stringify(plik)).poprawny, true)
+  const przed = migawkaMagazynu()
+  for (const zmien of proby) {
+    const kopia = structuredClone(plik)
+    zmien(kopia)
+    assert.equal(sprawdzBackup(JSON.stringify(kopia)).poprawny, false)
+    assert.throws(() => przywrocBackup(kopia), /nieprawidłow|niepoprawn|pomija/)
+    assert.deepEqual(migawkaMagazynu(), przed)
+  }
+})
+
+test('archiwum v2 chroni manifest i dane, a poprzedni format pozostaje czytelny', async () => {
+  magazyn.clear(); ustawDane()
+  const kopia = utworzBackup()
+  const plik = await serializujPlikBackupu(kopia)
+  assert.equal((await sprawdzPlikBackupu(plik)).poprawny, true)
+  assert.equal((await sprawdzPlikBackupu(JSON.stringify(kopia))).poprawny, true)
+  const odczyt = JSON.parse(plik)
+  assert.equal(odczyt.wersjaFormatu, 2)
+  const zawartosc = JSON.parse(odczyt.zawartosc)
+  zawartosc.manifest.wersjaAplikacji = 'Test innej wersji'
+  odczyt.zawartosc = JSON.stringify(zawartosc)
+  assert.equal((await sprawdzPlikBackupu(JSON.stringify(odczyt))).poprawny, false)
+})
+
+test('pusta sekcja jest informacją o kopii, bez uprawnienia do usunięcia dokumentów', () => {
+  magazyn.clear(); ustawDane()
+  const kopia = utworzBackup(['KARTOTEKI'])
+  kopia.manifest.sekcje.DOKUMENTY = []
+  kopia.manifest.liczbaRekordow.DOKUMENTY = 0
+  const zapis = magazyn.get(kluczRejestruDokumentow)
+  assert.equal(sprawdzBackup(JSON.stringify(kopia)).poprawny, true)
+  przywrocBackup(kopia)
+  assert.equal(magazyn.get(kluczRejestruDokumentow), zapis)
+})
+
+test('pełna kopia pomija konta, sesje, techniczne klucze i wcześniejsze kopie', () => {
+  magazyn.clear(); ustawDane()
+  const chronione = ['ultimatePomagier.uzytkownicy.v1', 'ultimatePomagier.uzytkownicy.kopiaPrzedZmiana.v2',
+    'ultimatePomagier.sesjaUzytkownika.v1', 'ultimate-pomagier.aktywna-rola', 'sesja-obcej-aplikacji',
+    'ultimatePomagier.backup.lokalny.v1.indeks', 'ultimatePomagier.migracjaDokumentow.kopia.1', 'ultimatePomagier.zapamietanyLogin.v1']
+  for (const klucz of chronione) magazyn.set(klucz, 'dane-techniczne')
+  const kopia = utworzBackup()
+  assert.ok(kopia.dane['ultimate-pomagier.kartoteki.klienci'])
+  for (const klucz of chronione) assert.ok(!Object.hasOwn(kopia.dane, klucz))
+})
+
+test('kopia ochronna wycofuje dodanie klucza i zachowuje niezależne dane', () => {
+  magazyn.clear(); ustawDane()
+  const kopia = utworzBackup(['KARTOTEKI'])
+  const klucz = 'ultimate-pomagier.kartoteki.klienci'
+  magazyn.delete(klucz)
+  const { kopiaPrzedRestore } = przywrocBackup(kopia)
+  assert.ok(magazyn.has(klucz))
+  przywrocKopieLokalna(kopiaPrzedRestore.klucz)
+  assert.equal(magazyn.has(klucz), false)
+  assert.ok(magazyn.has(kluczRejestruDokumentow))
+})
+
+test('brak miejsca na kopię ochronną zatrzymuje import przed zapisem', () => {
+  magazyn.clear(); ustawDane()
+  const kopia = utworzBackup()
+  const przed = migawkaMagazynu()
+  const zapisz = localStorage.setItem
+  localStorage.setItem = () => { throw new DOMException('Brak miejsca', 'QuotaExceededError') }
+  try { assert.throws(() => przywrocBackup(kopia), /Brak miejsca/) } finally { localStorage.setItem = zapisz }
+  assert.deepEqual(migawkaMagazynu(), przed)
+})
+
+test('przerwana próba wycofania wznawia się z trwałej kopii ochronnej', () => {
+  magazyn.clear(); ustawDane()
+  const kopia = utworzBackup()
+  const klucz = 'ultimate-pomagier.kartoteki.klienci'
+  magazyn.set(klucz, 'stan przed odtworzeniem')
+  const zapisz = localStorage.setItem
+  localStorage.setItem = (nazwa, dane) => {
+    if (nazwa === klucz) throw new DOMException('Błąd zapisu', 'QuotaExceededError')
+    zapisz(nazwa, dane)
+  }
+  try { assert.throws(() => przywrocBackup(kopia), /Błąd zapisu/) } finally { localStorage.setItem = zapisz }
+  odzyskajPrzerwaneOdtwarzanie()
+  assert.equal(magazyn.get(klucz), 'stan przed odtworzeniem')
+  assert.doesNotThrow(odzyskajPrzerwaneOdtwarzanie)
 })
 
 test('lokalna rotacja zachowuje tylko trzy ostatnie kopie', () => {
@@ -62,9 +161,9 @@ test('lokalną kopię można wylistować, odczytać, zweryfikować i przywróci�
   assert.equal(lista[0].poprawna, true)
   assert.equal(sprawdzKopieLokalna(utworzona.klucz).poprawny, true)
   assert.equal(odczytajKopieLokalna(utworzona.klucz).manifest.sumaKontrolna, utworzona.backup.manifest.sumaKontrolna)
-  magazyn.set('ultimatePomagier.uzytkownicy.v1', JSON.stringify([{ id: 'zmieniony' }]))
+  magazyn.set('ultimate-pomagier.kartoteki.klienci', JSON.stringify([{ id: 'zmieniony' }]))
   przywrocKopieLokalna(utworzona.klucz)
-  assert.equal(magazyn.get('ultimatePomagier.uzytkownicy.v1'), JSON.stringify([{ id: 'uzytkownik-testowy' }]))
+  assert.equal(magazyn.get('ultimate-pomagier.kartoteki.klienci'), JSON.stringify([{ id: 'uzytkownik-testowy' }]))
 })
 
 test('kopia przed operacją nie zmienia daty pełnego backupu użytkownika', () => {
@@ -81,10 +180,10 @@ test('kopia przed operacją nie zmienia daty pełnego backupu użytkownika', () 
 
 test('restore pełny i częściowy tworzy kopię przed zmianą oraz weryfikuje wynik', () => {
   magazyn.clear(); ustawDane(); const backup = utworzBackup()
-  magazyn.set('ultimatePomagier.uzytkownicy.v1', JSON.stringify([{ id: 'zmieniony' }]))
+  magazyn.set('ultimate-pomagier.kartoteki.klienci', JSON.stringify([{ id: 'zmieniony' }]))
   const wynikPelny = przywrocBackup(backup)
   assert.ok(magazyn.get(wynikPelny.kopiaPrzedRestore.klucz))
-  assert.equal(magazyn.get('ultimatePomagier.uzytkownicy.v1'), JSON.stringify([{ id: 'uzytkownik-testowy' }]))
+  assert.equal(magazyn.get('ultimate-pomagier.kartoteki.klienci'), JSON.stringify([{ id: 'uzytkownik-testowy' }]))
   const dokumenty = utworzBackup(['DOKUMENTY'])
   magazyn.set('ultimatePomagier.ustawieniaAplikacji.v1', JSON.stringify({ kontrast: 'niski' }))
   przywrocBackup(dokumenty, ['DOKUMENTY'])
@@ -162,16 +261,16 @@ test('częściowy backup PROGRAMY zawiera tylko programy ze wspólnego rejestru 
 
 test('błąd restore przywraca pełny poprzedni stan transakcyjny', () => {
   magazyn.clear(); ustawDane(); const backup = utworzBackup()
-  magazyn.set('ultimatePomagier.uzytkownicy.v1', JSON.stringify([{ id: 'stan-przed-restore' }]))
+  magazyn.set('ultimate-pomagier.kartoteki.klienci', JSON.stringify([{ id: 'stan-przed-restore' }]))
   const zapiszOryginalnie = localStorage.setItem
   let czyPierwszyBlad = true
   localStorage.setItem = ((klucz: string, wartosc: string) => {
-    if (klucz === 'ultimatePomagier.uzytkownicy.v1' && czyPierwszyBlad) { czyPierwszyBlad = false; throw new Error('Brak miejsca') }
+    if (klucz === 'ultimate-pomagier.kartoteki.klienci' && czyPierwszyBlad) { czyPierwszyBlad = false; throw new Error('Brak miejsca') }
     magazyn.set(klucz, wartosc)
   }) as Storage['setItem']
   assert.throws(() => przywrocBackup(backup), /Brak miejsca/)
   localStorage.setItem = zapiszOryginalnie
-  assert.equal(magazyn.get('ultimatePomagier.uzytkownicy.v1'), JSON.stringify([{ id: 'stan-przed-restore' }]))
+  assert.equal(magazyn.get('ultimate-pomagier.kartoteki.klienci'), JSON.stringify([{ id: 'stan-przed-restore' }]))
 })
 
 test('migracja wykonuje backup przed zapisem i zachowuje fixture historii, autosave oraz cyklu życia', () => {

@@ -18,6 +18,8 @@ function zaplanujRozgrzewkeKartotekiLokalizacji() {
 }
 
 async function uruchomAplikacje() {
+  const { odzyskajPrzerwaneOdtwarzanie } = await import('./wspolne/dane/backupDanych')
+  odzyskajPrzerwaneOdtwarzanie()
   await przygotujDaneDesktop()
   const { default: App } = await import('./App.tsx')
   const ustawienia = pobierzUstawieniaAplikacji()

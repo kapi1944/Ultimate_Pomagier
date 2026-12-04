@@ -30,7 +30,7 @@ import {
   zapiszUstawieniaAplikacji,
   walidujUstawieniaOsi,
 } from './magazynUstawienAplikacji'
-import { czyNalezyPrzypomniecOPelnymBackupu, odczytajKopieLokalna, pobierzListeKopiiLokalnych, przywrocBackup, przywrocKopieLokalna, serializujBackup, sprawdzBackup, utworzBackup, type BackupDanych, type KategoriaBackupu } from '../../wspolne/dane/backupDanych'
+import { czyNalezyPrzypomniecOPelnymBackupu, kluczOstatniegoPelnegoBackupu, odczytajKopieLokalna, pobierzListeKopiiLokalnych, przywrocBackup, przywrocKopieLokalna, serializujPlikBackupu, sprawdzPlikBackupu, utworzBackup, type BackupDanych, type KategoriaBackupu } from '../../wspolne/dane/backupDanych'
 import { sprawdzBackupMigracjiE4, utworzBackupMigracjiE4 } from '../../wspolne/dane/backupMigracjiE4'
 import { analizujMigracjeStarszychDokumentow, wykonajMigracjeStarszychDokumentow, type RaportMigracjiStarszychDokumentow } from '../../wspolne/dokumenty/migracjaStarszychDokumentow'
 import { pobierzStanRejestruDokumentow } from '../../wspolne/dokumenty/rejestrDokumentow'
@@ -383,15 +383,18 @@ export default function WidokUstawien() {
     ustawKomunikat('Wczytano ustawienia do podglądu. Użyj „Zapisz ustawienia”, aby je utrwalić.')
   }
 
-  function eksportujDaneLokalne(kategoria: KategoriaBackupu = 'WSZYSTKO') {
-    const czyPelny = kategoria === 'WSZYSTKO'
-    const backup = utworzBackup([kategoria], czyPelny)
-    pobierzPlikJson(
-      'ultimate-pomagier-kopia-' + new Date().toISOString().slice(0, 10) + '.json',
-      serializujBackup(backup),
-    )
-    if (czyPelny) ustawCzyPrzypomniecBackup(false)
-    ustawKomunikat(`Przygotowano kopię danych: ${kategoria === 'WSZYSTKO' ? 'wszystko' : kategoria.toLowerCase()}.`)
+  async function eksportujDaneLokalne(kategoria: KategoriaBackupu = 'WSZYSTKO') {
+    try {
+      const backup = utworzBackup([kategoria])
+      pobierzPlikJson(`ultimate-pomagier-kopia-${backup.manifest.utworzono.slice(0, 10)}.json`, await serializujPlikBackupu(backup))
+      if (kategoria === 'WSZYSTKO') {
+        localStorage.setItem(kluczOstatniegoPelnegoBackupu, backup.manifest.utworzono)
+        ustawCzyPrzypomniecBackup(false)
+      }
+      ustawKomunikat(`Przygotowano kopię danych: ${kategoria === 'WSZYSTKO' ? 'wszystko' : kategoria.toLowerCase()}.`)
+    } catch (blad) {
+      ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się utworzyć kopii.')
+    }
   }
 
   async function przygotujKopieMigracyjnaE4() {
@@ -417,10 +420,15 @@ export default function WidokUstawien() {
 
   async function wczytajBackup(plik: File | undefined) {
     if (!plik) return
-    const wynik = sprawdzBackup(await plik.text())
-    if (!wynik.poprawny || !wynik.backup) { ustawBackupDoPrzywrocenia(null); ustawKomunikat(wynik.blad ?? 'Niepoprawny backup.'); return }
-    ustawBackupDoPrzywrocenia(wynik.backup)
-    ustawKomunikat('Backup został sprawdzony. Zapoznaj się z podsumowaniem i potwierdź przywracanie.')
+    ustawBackupDoPrzywrocenia(null)
+    try {
+      const wynik = await sprawdzPlikBackupu(await plik.text())
+      if (!wynik.backup) throw new Error(wynik.blad ?? 'Niepoprawny backup.')
+      ustawBackupDoPrzywrocenia(wynik.backup)
+      ustawKomunikat('Backup został sprawdzony. Zapoznaj się z podsumowaniem i potwierdź przywracanie.')
+    } catch (blad) {
+      ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się wczytać kopii.')
+    }
   }
 
   function potwierdzPrzywrocenie() {
@@ -433,8 +441,8 @@ export default function WidokUstawien() {
     try { const wynik = przywrocKopieLokalna(klucz); ustawKopieLokalne(pobierzListeKopiiLokalnych()); ustawKomunikat(`Przywrócono ${wynik.przywroconeKlucze.length} kluczy z lokalnej kopii.`) } catch (blad) { ustawKomunikat(blad instanceof Error ? blad.message : 'Przywracanie lokalnej kopii nie powiodło się.') }
   }
 
-  function pobierzLokalnaKopie(klucz: string) {
-    try { const backup = odczytajKopieLokalna(klucz); pobierzPlikJson(`ultimate-pomagier-kopia-lokalna-${backup.manifest.utworzono.slice(0, 10)}.json`, serializujBackup(backup)) } catch (blad) { ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się pobrać lokalnej kopii.') }
+  async function pobierzLokalnaKopie(klucz: string) {
+    try { const backup = odczytajKopieLokalna(klucz); pobierzPlikJson(`ultimate-pomagier-kopia-lokalna-${backup.manifest.utworzono.slice(0, 10)}.json`, await serializujPlikBackupu(backup)) } catch (blad) { ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się pobrać lokalnej kopii.') }
   }
 
   function sprawdzMigracje() {
