@@ -38,6 +38,7 @@ import { pobierzStanRejestruDokumentow } from '../../wspolne/dokumenty/rejestrDo
 import './widokUstawien.css'
 import { pobierzBladSkalowania, pobierzSkaleInterfejsu, zdarzenieZmianySkaliInterfejsu } from './skalaInterfejsu'
 import { GaleriaKomponentow } from '../../wspolne/komponenty/GaleriaKomponentow'
+import { OknoDialogowe, Przycisk } from '../../wspolne/komponenty/ElementyInterfejsu'
 
 const kluczPrzypieciaPaneluJakosci = 'ultimatePomagier.panelJakosciPrzypiety'
 const kluczWysuwaniaPaneluJakosci = 'ultimatePomagier.panelJakosciWysuwanieZKrawedzi'
@@ -125,6 +126,7 @@ export default function WidokUstawien() {
   const [kopieLokalne, ustawKopieLokalne] = useState(pobierzListeKopiiLokalnych)
   const [kopiaE4DoOdtworzenia, ustawKopieE4DoOdtworzenia] = useState<{ tekst: string; kompletna: boolean } | null>(null)
   const [czyTrwaOperacjaE4, ustawCzyTrwaOperacjaE4] = useState(false)
+  const [potwierdzenieE4, ustawPotwierdzenieE4] = useState<'ODTWORZENIE' | 'WYCOFANIE' | null>(null)
   const czyMoznaImportowacE4 = czyMoznaOdtworzycE4(zalogowanyUzytkownik)
 
   const czyMozeEdytowacSystemowe =
@@ -429,7 +431,8 @@ export default function WidokUstawien() {
   }
 
   async function potwierdzOdtworzenieE4() {
-    if (!kopiaE4DoOdtworzenia?.kompletna || !window.confirm('Przywrócić dane i zdjęcia do tego profilu? Powstanie kopia ochronna. Konflikt z danymi w profilu przerwie operację.')) return
+    ustawPotwierdzenieE4(null)
+    if (!kopiaE4DoOdtworzenia?.kompletna) return
     ustawCzyTrwaOperacjaE4(true)
     try {
       const wynik = await odtworzKopieE4(kopiaE4DoOdtworzenia.tekst)
@@ -444,7 +447,7 @@ export default function WidokUstawien() {
   }
 
   async function potwierdzWycofanieE4() {
-    if (!window.confirm('Wycofać ostatnie odtworzenie E4? Operacja usunie dane i zdjęcia dodane podczas importu.')) return
+    ustawPotwierdzenieE4(null)
     ustawCzyTrwaOperacjaE4(true)
     try {
       await wycofajOdtworzenieE4()
@@ -611,8 +614,8 @@ export default function WidokUstawien() {
           <div className="ustawienia__akcje">
             <button disabled={czyTrwaOperacjaE4} type="button" onClick={() => { void przygotujKopieMigracyjnaE4() }}>Pobierz kopię migracyjną E4</button>
             <label className="ustawienia__import">Przeanalizuj kopię E4<input accept="application/json,.json" disabled={czyTrwaOperacjaE4} onChange={(zdarzenie) => { void przeanalizujKopieMigracyjnaE4(zdarzenie.target.files?.[0]); zdarzenie.target.value = '' }} type="file" /></label>
-            {czyMoznaImportowacE4 && kopiaE4DoOdtworzenia && <button disabled={czyTrwaOperacjaE4 || !kopiaE4DoOdtworzenia.kompletna} type="button" onClick={() => { void potwierdzOdtworzenieE4() }}>Przywróć dane i zdjęcia z kopii E4</button>}
-            {czyMoznaImportowacE4 && czyMoznaWycofacE4() && <button disabled={czyTrwaOperacjaE4} type="button" onClick={() => { void potwierdzWycofanieE4() }}>Wycofaj ostatnie odtworzenie E4</button>}
+            {czyMoznaImportowacE4 && kopiaE4DoOdtworzenia && <button disabled={czyTrwaOperacjaE4 || !kopiaE4DoOdtworzenia.kompletna} type="button" onClick={() => ustawPotwierdzenieE4('ODTWORZENIE')}>Przywróć dane i zdjęcia z kopii E4</button>}
+            {czyMoznaImportowacE4 && czyMoznaWycofacE4() && <button disabled={czyTrwaOperacjaE4} type="button" onClick={() => ustawPotwierdzenieE4('WYCOFANIE')}>Wycofaj ostatnie odtworzenie E4</button>}
           </div>
         </section>
 
@@ -959,6 +962,21 @@ export default function WidokUstawien() {
       </div>}
 
       {komunikat && <p aria-live="polite" className="ustawienia__komunikat">{komunikat}</p>}
+      <OknoDialogowe
+        otwarty={potwierdzenieE4 !== null}
+        zamknij={() => ustawPotwierdzenieE4(null)}
+        tytul={potwierdzenieE4 === 'ODTWORZENIE' ? 'Przywrócić dane i zdjęcia z kopii E4?' : 'Wycofać ostatnie odtworzenie E4?'}
+        etykietaZamkniecia="Anuluj"
+        opisId="opis-potwierdzenia-e4"
+      >
+        {potwierdzenieE4 === 'ODTWORZENIE' ? <>
+          <p id="opis-potwierdzenia-e4">Aplikacja zapisze kopię ochronną. Konflikt z danymi w profilu docelowym zatrzyma odtwarzanie.</p>
+          <Przycisk onClick={() => { void potwierdzOdtworzenieE4() }}>Potwierdź odtwarzanie E4</Przycisk>
+        </> : <>
+          <p id="opis-potwierdzenia-e4">Operacja usunie dane i zdjęcia dodane podczas ostatniego importu E4.</p>
+          <Przycisk onClick={() => { void potwierdzWycofanieE4() }}>Potwierdź wycofanie E4</Przycisk>
+        </>}
+      </OknoDialogowe>
     </section>
   )
 }

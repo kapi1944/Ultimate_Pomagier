@@ -562,6 +562,7 @@
     "src/aplikacja/ustawienia/WidokUstawien.tsx": {
       "zadanie": "V4-22",
       "powierzchnie": [
+        "OknoDialogowe otwarty={potwierdzenieE4 !== null} zamknij={() => ustawPotwierdzenieE4(null)} tytul={potwierdzenieE4 === 'ODTWORZENIE' ? 'Przywrócić dane i zdjęcia z kopii E4?' : 'Wycofać ostatnie odtworzenie E4?'} etykietaZamkniecia=\"Anuluj\" opisId=\"opis-potwierdzenia-e4\"",
         "button aria-selected={aktywnaZakladka === id} className={aktywnaZakladka === id ? 'ustawienia__zakladka ustawienia__zakladka--aktywna' : 'ustawienia__zakladka'} key={id} onClick={() => ustawAktywnaZakladke(id)} role=\"tab\" type=\"button\"",
         "nav aria-label=\"Kategorie ustawień\" className=\"ustawienia__zakladki\"",
         "window.confirm('Przywrócić tę lokalną kopię? Najpierw powstanie kopia aktualnego stanu.')",

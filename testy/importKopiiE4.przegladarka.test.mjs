@@ -31,6 +31,11 @@ async function wczytajPlik(strona, bajty) {
   await strona.getByLabel('Przeanalizuj kopię E4', { exact: true }).setInputFiles({ name: 'proba-e4.json', mimeType: 'application/json', buffer: bajty })
 }
 
+async function potwierdzOdtworzenie(strona) {
+  await strona.getByRole('button', { name: przyciskPrzywrocenia }).click()
+  await strona.getByRole('dialog').getByRole('button', { name: 'Potwierdź odtwarzanie E4', exact: true }).click()
+}
+
 test('eksport i odtworzenie E4 z UI zachowują zdjęcie po restarcie i pozwalają wycofać migrację', { timeout: 240000 }, async () => {
   const katalogTymczasowy = await realpath(tmpdir())
   const profil = await mkdtemp(join(katalogTymczasowy, 'pomagier-e4-ui-'))
@@ -81,8 +86,7 @@ test('eksport i odtworzenie E4 z UI zachowują zdjęcie po restarcie i pozwalaj�
     assert.equal(await strona.getByRole('button', { name: przyciskPrzywrocenia }).isDisabled(), true)
     await wczytajPlik(strona, plik)
     await strona.getByText(/Brakujące lub niespójne powiązania zdjęć – 0/).waitFor()
-    strona.once('dialog', (okno) => okno.accept())
-    await strona.getByRole('button', { name: przyciskPrzywrocenia }).click()
+    await potwierdzOdtworzenie(strona)
     await strona.getByText(/Odtworzono dane E4.*zdjęcia: 1/i).waitFor()
     await strona.getByText(/przed operacją.*rekordów/).first().waitFor()
 
@@ -98,8 +102,8 @@ test('eksport i odtworzenie E4 z UI zachowują zdjęcie po restarcie i pozwalaj�
     assert.equal(sha256(Buffer.from(bajty)), sha256(Buffer.from(png, 'base64')))
 
     await otworzUstawieniaDanych(strona)
-    strona.once('dialog', (okno) => okno.accept())
     await strona.getByRole('button', { name: 'Wycofaj ostatnie odtworzenie E4' }).click()
+    await strona.getByRole('dialog').getByRole('button', { name: 'Potwierdź wycofanie E4', exact: true }).click()
     await strona.getByText(/Wycofano odtworzenie E4/).waitFor()
     const poWycofaniu = await strona.evaluate(async (dokumentId) => {
       const { pobierzChecklistePaczki } = await import('/src/moduly/dokumenty/generatory/checklisty_paczek/rejestrChecklistPaczek.ts')
@@ -116,8 +120,7 @@ test('eksport i odtworzenie E4 z UI zachowują zdjęcie po restarcie i pozwalaj�
     }, id)
     await wczytajPlik(strona, plik)
     await strona.getByText(/Brakujące lub niespójne powiązania zdjęć – 0/).waitFor()
-    strona.once('dialog', (okno) => okno.accept())
-    await strona.getByRole('button', { name: przyciskPrzywrocenia }).click()
+    await potwierdzOdtworzenie(strona)
     await strona.getByText(/konflikcie z profilem docelowym/).waitFor()
     assert.deepEqual(await strona.evaluate(async (dokumentId) => {
       const { repozytoriumWspolnychDokumentow } = await import('/src/wspolne/dokumenty/rejestrDokumentow.ts')
