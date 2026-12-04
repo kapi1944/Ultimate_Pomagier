@@ -19,20 +19,36 @@ Zmienne środowiskowe przeglądarki:
 
 Dane przeglądarki powstają w odizolowanych kontekstach testowych. Testy zakładają domyślną skalę interfejsu 85%; testy geometrii ustawiają jawnie skalę 100%.
 
-## Warstwy
+## Zestawy testowe
 
-| Warstwa | Co | Kiedy | Gdzie |
-|---|---|---|---|
-| 1. Szybki wymagany | 8 plików: `paneleBoczne`, `importMailaSzczegolow`, `ochronaSzczegolow`, `wydajnoscSzczegolow`, `podgladSzczegolow`, `checklistyPaczek`, `backupMigracjiE4`, `kontekstUzytkownika` (+ `npm test`, `test:desktop`, `test:dystrybucja`, lint, build) | każdy PR i push na `main` | `.github/workflows/ci.yml` |
-| 2. Szerszy regresyjny | wszystkie pozostałe `*.przegladarka.test.mjs` poza natywnymi (ok. 24 plików) | ręcznie, raz w tygodniu i po zmianie workflow; przed większą zmianą w danym module | `.github/workflows/e2e-rozszerzone.yml` |
-| 3. Natywne Windows | `test:konta:desktop`, `test:konta:demo`, `test:launcher`, build Tauri/MSIX, `odbior-natywny.yml` | na wydania i zmiany w `src-tauri/`, kontach desktop i dystrybucji | workflowy Windows |
-| 4. Usługa kont | `test:reset-hasel:przegladarka` (wymaga zbudowanej usługi testowej Rust) | przed zmianami w resetowaniu haseł i kontach | lokalnie / Windows |
-| 5. Specjalne środowisko | `prezentacje`: test automatycznego renderu wymaga zainstalowanego PowerPointa (w innych środowiskach jest pomijany); `dyplomyCzcionka`: wymaga czcionki Segoe Print (tylko Windows) | ręcznie na Windows | lokalnie |
+| Zestaw | Pliki lub polecenia | Kiedy |
+|---|---|---|
+| Szybkie CI | 97 plików wybieranych przez `pretest`, `test`, wywoływane przez nie skrypty npm i krok magazynu danych oraz bramy E4 w [CI](../.github/workflows/ci.yml). Dodatkowo 8 plików E2E wymienionych poniżej, lint i build. | PR i push na `main` |
+| Rozszerzone E2E | 28 plików wymienionych poniżej. [E2E rozszerzone](../.github/workflows/e2e-rozszerzone.yml) wybiera wszystkie `*.przegladarka.test.mjs` poza szybkim CI i dwoma testami ręcznymi. | Poniedziałek 03:17 UTC, PR zmieniający workflow lub ręcznie z zakładki Actions przez **Run workflow** |
+| Kontrakty desktop i dystrybucja | `test:desktop` uruchamia `aktualizacjeDesktop.test.ts`, `pakietowanieDesktop.test.mjs`, `publikacjaAktualizacjiWindows.test.mjs` i `wersjaAplikacji.test.mjs`. `test:dystrybucja` uruchamia `dystrybucja.test.mjs`, `platformyNatywne.test.ts` i `rejestrWydan.test.ts`. | CI oraz odpowiednie workflow instalatora i dystrybucji |
+| Natywne Windows | `launcher.test.mjs` i `launcher.test.ps1` przez `test:launcher` w [Instalatorze Windows](../.github/workflows/desktop-windows.yml). `kontaDesktop.natywne.test.mjs` i `kontaDesktop.demo.test.mjs` lokalnie przez `test:konta:desktop` i `test:konta:demo`. | Instalator na PR i push na `main`. Konta WebView2 ręcznie przy zmianach kont lub powłoki Windows. |
+| Odbiór dystrybucji na urządzeniu | `aktualizacjaWindows.natywna.test.mjs` i `aktualizacjaAndroid.natywna.py` w [Odbiorze natywnym](../.github/workflows/odbior-natywny.yml). | Ręcznie z artefaktami wersji bazowej i odbieranej |
+| Testy ręczne | `dyplomyCzcionka.przegladarka.test.mjs` uruchamia się przez runner E2E na Windows z Segoe Print. `test:reset-hasel:przegladarka` uruchamia `resetowanieHasel.przegladarka.test.mjs` i wymaga zbudowanego `dist` oraz toolchainu Rust. `resetowanieHasel.test.ts` uruchamia `test:reset-hasel`. | Przy zmianach typografii lub resetowania haseł |
+| Testy ręczne Programu | `drukProgramu.test.ts` i `wcieciaProgramu.test.ts` uruchamia się przez `node --import ./testy/rejestrujLoaderTs.mjs --test` ze wskazanymi plikami. | Przy zmianach druku lub wcięć Programu |
 
-Zasada: nowy plik `*.przegladarka.test.mjs` trafia automatycznie do warstwy 2; do warstwy 1 przenosi się go świadomie (edycja `ci.yml`), bo wydłuża każdy PR.
+### Pliki E2E
+
+Nazwy w tabeli mają wspólną końcówkę `.przegladarka.test.mjs` i znajdują się w `testy/`.
+
+| Zestaw | Nazwy plików |
+|---|---|
+| Szybkie CI (8) | `backupMigracjiE4`, `checklistyPaczek`, `importMailaSzczegolow`, `kontekstUzytkownika`, `ochronaSzczegolow`, `paneleBoczne`, `podgladSzczegolow`, `wydajnoscSzczegolow` |
+| Rozszerzone E2E (28) | `aktualizacjeDesktop`, `bezpieczenstwoEdytora`, `dokumentyMonitora`, `dyplomy`, `dystrybucja`, `harmonogramPracy`, `hierarchiaMagazynu`, `importListyOcr`, `importMailaDyplomow`, `kalendarzPracy`, `kartyNaDrzwi`, `koloryRutyn`, `konta`, `menuBoczne`, `monitorWysylek`, `osCzasuPulpitu`, `pakietyPdf`, `prezentacje`, `publikacjaBezUmowy`, `reorganizacjaPulpitu`, `rutyny`, `skalaInterfejsu`, `sortowanieUzytkownikow`, `ustawieniaProgramu`, `wcieciaProgramu`, `wersjaProduktu`, `wyszukiwanieGlobalne`, `zapotrzebowaniaZakupowe` |
+| Ręczne (2) | `dyplomyCzcionka`, `resetowanieHasel` |
+
+Automatyczny render PowerPoint w pliku `prezentacje` jest pomijany bez zainstalowanego PowerPointa. Pełny przebieg tego pliku można wykonać ręcznie na Windows z PowerPointem.
+
+Nowy plik `*.przegladarka.test.mjs` automatycznie trafia do rozszerzonego E2E. Przy przeniesieniu go do szybkiego CI dopisz plik w `ci.yml` i dopisz jego nazwę do wykluczeń w `e2e-rozszerzone.yml`.
 
 ## CI
 
-GitHub Actions uruchamia warstwę 1 na `ubuntu-latest`, którego obraz zawiera Google Chrome. Brak przeglądarki lub zależności powoduje błąd testu, a nie jego pominięcie. Środowisko musi zezwalać Chrome na dostęp do localhost. W środowisku ograniczonym sieciowo pakiety należy dostarczyć przez dozwolony rejestr lub lokalną pamięć npm; nie wyłączać zabezpieczeń przeglądarki.
+GitHub Actions uruchamia oba zestawy E2E na `ubuntu-latest` z Google Chrome. Wynik kroku zawiera listę plików oraz liczniki zaliczonych, niezaliczonych i pominiętych testów. Nowszy rozszerzony przebieg dla tego samego refu anuluje starszy. Rozszerzony zestaw pomija pliki szybkiego CI, a standardowe runnery publicznego repozytorium działają poza przydziałem rozliczanym przez GitHub. [Rozliczanie GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+
+Środowisko musi zezwalać Chrome na dostęp do localhost. Brak Chrome lub zależności kończy krok błędem. W środowisku ograniczonym sieciowo pakiety można dostarczyć przez dozwolony rejestr lub lokalną pamięć npm.
 
 Uwaga lokalna: równoległe kompilacje (np. Rust/Tauri) potrafią zająć cały procesor i dać fałszywe niepowodzenia z limitem czasu. W razie wątpliwości powtórz plik osobno lub sprawdź wynik w CI.
