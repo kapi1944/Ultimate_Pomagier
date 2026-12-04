@@ -954,8 +954,7 @@
     "src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PanelEksportu.tsx": {
       "zadanie": "V4-17",
       "powierzchnie": [
-        "details",
-        "details open"
+        "details"
       ],
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": []
@@ -1260,35 +1259,20 @@
     "src/moduly/zamkniete/szczegoly_organizacyjne/widoki/WidokNowychSzczegolowOrganizacyjnych.tsx": {
       "zadanie": "V4-07",
       "powierzchnie": [
-
         "PasekStickySzczegolow kompletneSekcje={kompletneSekcjeNawigacji} sekcje={sekcjeNawigacji} status={statusFormularza} tytul=\"Nowe szczegóły organizacyjne\" akcje={ <> <button ref={przyciskJakosci} aria-controls={idPaneluJakosci} aria-expanded={czyPanelJakosciOtwarty} type=\"button\" onClick={() => { generator.sprawdzJakosc() ustawCzyKontrolaJakosciUruchomiona(true) czyPrzeniescFokusDoPaneluJakosci.current = true ustawCzyPanelJakosciOtwarty(true) if (czyPanelJakosciOtwarty) oknoJakosci.current?.querySelector<HTMLButtonElement>('.szczegoly-panel-jakosci__naglowek button')?.focus() }}>Kontrola jakości</button> <button disabled={generator.czyTylkoPodglad} type=\"button\" onClick={generator.zapiszWersje}> Zapisz wersję roboczą </button> {generator.daneFormularza.status === 'PEŁNE' && ( <button className=\"szczegoly-akcja-glowna\" disabled={!generator.czyFormularzKompletny || generator.czyTylkoPodglad} type=\"button\" onClick={generator.opublikujSzczegoly}> Opublikuj </button> )} {(generator.daneFormularza.status === 'OCZEKUJĄCE' || generator.daneFormularza.status === 'ZAAKCEPTOWANE') && ( <button disabled={generator.czyTylkoPodglad} type=\"button\" onClick={generator.zapiszWersje}> Utwórz aktualizację </button> )} {generator.daneFormularza.status === 'GOTOWE' && ( <button disabled={generator.czyTylkoPodglad} type=\"button\" onClick={generator.zapiszWersje}> Zapisz zmianę workflow </button> )} </> }",
-
         "RegulacjaSzerokosci panel=\".szczegoly-panel-jakosci\" obszar=\".szczegoly-organizacyjne\" zmienna=\"--szerokosc-panelu-jakosci\" strona=\"lewa\" minimum={280} maksimum={600} kluczZapisu=\"ultimatePomagier.panelJakosci.szerokosc\"",
-
         "aside inert={!czyPanelJakosciOtwarty} role=\"presentation\" className={`szczegoly-panel-jakosci${czyPanelJakosciOtwarty ? ' szczegoly-panel-jakosci--otwarty' : ''}${czyPanelJakosciPrzypiety ? ' szczegoly-panel-jakosci--przypiety' : ''}`} onMouseLeave={(zdarzenie) => { if (!zdarzenie.currentTarget.closest('[data-regulacja-szerokosci]')) schowajPanelJakosciJesliOdpiety() }}",
-
         "button aria-label={czyPanelJakosciPrzypiety ? 'Odepnij panel kontroli jakosci' : 'Przypnij panel kontroli jakosci'} className=\"szczegoly-panel-jakosci__przycisk\" onClick={przelaczPrzypieciePaneluJakosci} title={czyPanelJakosciPrzypiety ? 'Odepnij panel' : 'Przypnij panel'} type=\"button\"",
-
         "button aria-label={czyWysuwaniePaneluJakosciWlaczone ? 'Wylacz automatyczne wysuwanie panelu jakosci' : 'Wlacz automatyczne wysuwanie panelu jakosci'} className=\"szczegoly-panel-jakosci__przycisk\" onClick={przelaczWysuwaniePaneluJakosci} title={czyWysuwaniePaneluJakosciWlaczone ? 'Wylacz wysuwanie' : 'Wlacz wysuwanie'} type=\"button\"",
-
         "button ref={przyciskJakosci} aria-controls={idPaneluJakosci} aria-expanded={czyPanelJakosciOtwarty} type=\"button\" onClick={() => { generator.sprawdzJakosc() ustawCzyKontrolaJakosciUruchomiona(true) czyPrzeniescFokusDoPaneluJakosci.current = true ustawCzyPanelJakosciOtwarty(true) if (czyPanelJakosciOtwarty) oknoJakosci.current?.querySelector<HTMLButtonElement>('.szczegoly-panel-jakosci__naglowek button')?.focus() }}",
-
         "details",
-
         "dialog ref={oknoJakosci} id={idPaneluJakosci} className=\"szczegoly-okno-jakosci\" role={czyMobilnyPanelJakosci ? 'dialog' : 'complementary'} aria-modal={czyMobilnyPanelJakosci && czyPanelJakosciOtwarty ? true : undefined} aria-label=\"Panel kontroli jakosci\" onCancel={(zdarzenie) => { zdarzenie.preventDefault(); zamknijPanelJakosci() }} onKeyDown={obsluzKlawiszPaneluJakosci}",
-
         "div className=\"szczegoly-panel-jakosci__naglowek\"",
-
         "div className=\"szczegoly-panel-jakosci__sterowanie\"",
-
         "div className=\"szczegoly-panel-jakosci__strefa-aktywacji\" onMouseEnter={otworzPanelJakosciZKrawedzi} aria-hidden=\"true\"",
-
         "p className=\"szczegoly-panel-jakosci__pusty\"",
-
         "section ref={obszarSzczegolow} className={`widok szczegoly-organizacyjne${czyPanelJakosciPrzypiety ? ' szczegoly-organizacyjne--panel-przypiety' : ''}${czyPanelJakosciOtwarty ? ' szczegoly-organizacyjne--panel-otwarty' : ''}${czyMobilnyPanelJakosci ? ' szczegoly-organizacyjne--panel-mobilny' : ''}`}",
-
         "window.confirm('Wyczyścić formularz i aktualną kopię roboczą?')"
-
       ],
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": []
@@ -1652,6 +1636,12 @@
         "V4-11"
       ]
     },
+    "src/moduly/narzedzia/poprawiacz_prezentacji/MiniaturaSlajdu.tsx": {
+      "zadanie": "V4-17",
+      "powierzchnie": [],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
     "src/moduly/narzedzia/poprawiacz_prezentacji/PodgladSlajdu.tsx": {
       "zadanie": "V4-17",
       "powierzchnie": [],
@@ -1671,7 +1661,7 @@
       "zadanie": "V4-17",
       "powierzchnie": [
         "aside className=\"prezentacja-wlasciwosci\" aria-label=\"Właściwości obiektów\"",
-        "form key={`${slajd.czesc}:${pierwszy.klucz}`} onSubmit={(zdarzenie) => { zdarzenie.preventDefault() const pola = new FormData(zdarzenie.currentTarget) const id = tozsamoscObiektu(slajd, pierwszy)! const zmiany: ZmianaObiektu[] = [] const nowa = { x: Number(pola.get('x')) * 360000, y: Number(pola.get('y')) * 360000, cx: Number(pola.get('cx')) * 360000, cy: Number(pola.get('cy')) * 360000 } if (Object.entries(nowa).some(([pole, wartosc]) => Math.abs(wartosc - geometria[pole as keyof typeof geometria]) > 2)) zmiany.push({ id, geometria: nowa }) potomkowieXml(pierwszy.element, 't').forEach((fragment, indeks) => { const tekst = String(pola.get(`tekst${indeks}`) ?? '') if (tekst !== fragment.textContent) zmiany.push({ id, fragment: { indeks, tekst } }) }) const czcionka = String(pola.get('czcionka') ?? '').trim() const rozmiar = String(pola.get('rozmiar') ?? '') const kolor = String(pola.get('kolor') ?? '').trim() const wyrownanie = String(pola.get('wyrownanie') ?? '') const odstep = String(pola.get('odstep') ?? '') for (const obiekt of bezpieczne) { if (czcionka || rozmiar || kolor || wyrownanie || odstep) zmiany.push({ id: tozsamoscObiektu(slajd, obiekt)!, czcionka: czcionka || undefined, rozmiar: rozmiar ? Number(rozmiar) : undefined, kolor: kolor || undefined, wyrownanie: ['l', 'ctr', 'r', 'just'].includes(wyrownanie) ? wyrownanie as ZmianaObiektu['wyrownanie'] : undefined, odstep: odstep ? Number(odstep) : undefined }) } if (zmiany.length) zmien(zmiany, 'Edycja właściwości') }}"
+        "form key={`${slajd.czesc}:${pierwszy.klucz}:${kluczFormularza}`} onSubmit={(zdarzenie) => { zdarzenie.preventDefault() const pola = new FormData(zdarzenie.currentTarget) const id = tozsamoscObiektu(slajd, pierwszy)! const zmiany: ZmianaObiektu[] = [] const nowa = { x: Number(pola.get('x')) * 360000, y: Number(pola.get('y')) * 360000, cx: Number(pola.get('cx')) * 360000, cy: Number(pola.get('cy')) * 360000 } if (Object.entries(nowa).some(([pole, wartosc]) => Math.abs(wartosc - geometria[pole as keyof typeof geometria]) > 2)) zmiany.push({ id, geometria: nowa }) const czcionka = String(pola.get('czcionka') ?? '').trim() const rozmiar = String(pola.get('rozmiar') ?? '') const kolor = String(pola.get('kolor') ?? '').trim() const wyrownanie = String(pola.get('wyrownanie') ?? '') const odstep = String(pola.get('odstep') ?? '') for (const obiekt of bezpieczne) { if (czcionka || rozmiar || kolor || wyrownanie || odstep) zmiany.push({ id: tozsamoscObiektu(slajd, obiekt)!, czcionka: czcionka || undefined, rozmiar: rozmiar ? Number(rozmiar) : undefined, kolor: kolor || undefined, wyrownanie: ['l', 'ctr', 'r', 'just'].includes(wyrownanie) ? wyrownanie as ZmianaObiektu['wyrownanie'] : undefined, odstep: odstep ? Number(odstep) : undefined }) } if (zmiany.length) zmien(zmiany, 'Edycja właściwości') else zatwierdzTekst() }}"
       ],
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": []

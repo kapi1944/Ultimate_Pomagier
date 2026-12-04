@@ -411,6 +411,94 @@ test('wierne PDF: wspolna metoda renderowania, odswiezanie cache i brak renderow
     await tryby.getByLabel('Fragment tekstu 1', { exact: true }).fill('Nowa rewizja')
     await tryby.getByRole('button', { name: 'Zastosuj właściwości', exact: true }).click()
     await tryby.getByText('Historia zmian (2)', { exact: true }).waitFor()
-    assert.equal(await tryby.locator('.prezentacja-podglad canvas').count(), 0, 'PDF poprzedniej rewizji nie jest pokazywany')
+    // PDF poprzedniej rewizji zostaje pod spodem tylko jako tło z nałożoną edycją na żywo i jawnym oznaczeniem
+    // (nigdy jako wynik porównania pikseli — ten jest unieważniany osobno).
+    await tryby.getByText(/Podgląd na żywo — dokładny render jest odświeżany/).waitFor()
+    assert.equal(await tryby.locator('.prezentacja-podglad canvas:not([hidden])').count(), 1, 'przestarzały PDF jest tłem podglądu na żywo')
+    assert.ok(await tryby.locator('.prezentacja-struktura').getByText('Nowa rewizja').count() > 0, 'zmieniony tekst jest widoczny natychmiast na slajdzie')
+  } finally { await przegladarka.close() }
+})
+
+test('szybki podglad: przegladanie bez placeholderow, tekst na zywo w formularzu i na slajdzie, tryb samych slajdow do kontroli', { timeout: 120000 }, async () => {
+  const przegladarka = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const strona = await przegladarka.newPage({ viewport: { width: 1600, height: 1000 } })
+    const bledy = []; strona.on('pageerror', (blad) => bledy.push(blad.message))
+    await otworzNarzedzie(strona)
+    // Renderer zastąpiony wolnym (1,5 s) generatorem PDF o proporcjach slajdu 10 000 000 × 6 000 000 EMU.
+    const dlugosc = Buffer.alloc(4)
+    const opis = Buffer.from(JSON.stringify({ silnik: 'LibreOffice', uwagi: [] }))
+    dlugosc.writeUInt32LE(opis.length)
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [250, 150] })
+    for (let numer = 1; numer <= 3; numer++) {
+      if (numer > 1) pdf.addPage()
+      pdf.setFontSize(40); pdf.text(`Slajd ${numer}`, 20, 40)
+      pdf.setFillColor(numer % 2 ? '#087F8C' : '#BC3A3A'); pdf.rect(20, 60, 80, 40, 'F')
+    }
+    const odpowiedz = [...Buffer.concat([dlugosc, opis, Buffer.from(pdf.output('arraybuffer'))])]
+    await strona.exposeFunction('testowyRender', async () => { await new Promise((rozwiaz) => setTimeout(rozwiaz, 1500)); return odpowiedz })
+    await strona.evaluate(() => {
+      window.isTauri = true
+      window.__TAURI_INTERNALS__ = { invoke: async (polecenie) => {
+        if (polecenie === 'informacje_o_platformie') return { system: 'windows' }
+        if (polecenie !== 'renderuj_prezentacje') throw new Error('Nieoczekiwane wywołanie Tauri.')
+        return new Uint8Array(await window.testowyRender()).buffer
+      } }
+    })
+    await strona.getByLabel('Wybierz plik prezentacji PPTX').setInputFiles({ name: 'szybki.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(await utworzFixturePptx()) })
+    await strona.getByRole('button', { name: 'Analizuj prezentację', exact: true }).click()
+    const tryby = strona.getByRole('region', { name: 'Tryby prezentacji' })
+    const plotno = tryby.locator('.prezentacja-podglad canvas:not([hidden])')
+    await plotno.waitFor({ timeout: 30000 })
+
+    // Szybkie przeglądanie: po pierwszym obrazie żaden slajd nie pokazuje komunikatu „Renderowanie slajdu…”.
+    await tryby.getByRole('button', { name: 'następny ›', exact: true }).focus()
+    const komunikaty = await strona.evaluate(async () => {
+      const wyniki = []
+      const sekcja = document.querySelector('.prezentacja-tryby')
+      for (const klawisz of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowRight']) {
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: klawisz, bubbles: true }))
+        await new Promise((rozwiaz) => requestAnimationFrame(() => rozwiaz()))
+        wyniki.push({ komunikat: sekcja.querySelectorAll('.prezentacja-podglad__komunikat').length, plotno: sekcja.querySelectorAll('.prezentacja-podglad canvas:not([hidden])').length })
+      }
+      return wyniki
+    })
+    assert.deepEqual(komunikaty, Array(5).fill({ komunikat: 0, plotno: 1 }))
+    await tryby.getByLabel('Numer slajdu').fill('1')
+
+    // Tekst z formularza jest widoczny na slajdzie od razu, bez przycisku „Zastosuj właściwości”.
+    await tryby.locator('.prezentacja-lista-obiektow').getByRole('button', { name: 'Obiekt 5', exact: true }).click()
+    const obiekt = tryby.locator('.prezentacja-scena [data-tozsamosc$="#5"]')
+    await tryby.getByLabel('Fragment tekstu 1', { exact: true }).fill('Zmiana na żywo')
+    await obiekt.filter({ hasText: 'Zmiana na żywo' }).waitFor({ timeout: 700 })
+    assert.equal(await plotno.count(), 1, 'obraz PDF pozostaje widoczny pod tekstem na żywo')
+    await tryby.getByText('Historia zmian (1)', { exact: true }).waitFor({ timeout: 5000 })
+    assert.equal(await tryby.getByLabel('Fragment tekstu 1', { exact: true }).inputValue(), 'Zmiana na żywo')
+    assert.equal(await strona.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Fragment tekstu 1', 'zapis w tle nie odbiera fokusu polu')
+
+    // Edycja bezpośrednio na slajdzie.
+    await obiekt.dblclick()
+    const pole = tryby.getByLabel('Edycja tekstu: Obiekt 5', { exact: true })
+    await pole.waitFor()
+    await pole.press('Control+A')
+    await pole.pressSequentially('Wpisane na slajdzie')
+    await tryby.getByLabel('Fragment tekstu 1', { exact: true }).waitFor()
+    assert.equal(await tryby.getByLabel('Fragment tekstu 1', { exact: true }).inputValue(), 'Wpisane na slajdzie')
+    await pole.press('Enter')
+    await pole.waitFor({ state: 'detached' })
+    await tryby.getByText('Historia zmian (2)', { exact: true }).waitFor({ timeout: 5000 })
+    await obiekt.filter({ hasText: 'Wpisane na slajdzie' }).waitFor()
+
+    // Tryb samych slajdów do kontroli jest domyślnie wyłączony i ukrywa poprawne slajdy.
+    const skupienie = tryby.getByLabel(/Tylko slajdy wymagające uwagi/)
+    assert.equal(await skupienie.isChecked(), false)
+    const miniatury = tryby.locator('.prezentacja-miniatury > button')
+    assert.equal(await miniatury.count(), 3)
+    await skupienie.check()
+    assert.equal(await miniatury.count() < 3, true)
+    assert.equal(await miniatury.filter({ hasText: /^Slajd 3/ }).count(), 0)
+    await skupienie.uncheck()
+    assert.equal(await miniatury.count(), 3)
+    assert.deepEqual(bledy, [])
   } finally { await przegladarka.close() }
 })

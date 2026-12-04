@@ -1,16 +1,32 @@
 import { useRef, useState } from 'react'
 import type { ProblemPrezentacji } from './modele/modelPrezentacji'
-import type { GeometriaPptx, SlajdPptx } from './pptx/modelPptx'
+import type { GeometriaPptx, ObiektSlajdu, SlajdPptx } from './pptx/modelPptx'
 import { emuNaProcent } from './pptx/geometriaPptx'
 import { tozsamoscObiektu } from './operacje/porownaniePrezentacji'
 import { czyEdytowalny } from './operacje/edycjaPrezentacji'
 import { bezpiecznyObszar } from './analiza/analizujUklad'
+import { kolorCzytelnyNaTle, odczytajStylTekstu, szacujRozmiarEmu } from './podglad/stylTekstu'
 
-export default function PodgladStrukturalny({ slajd, problemy, czyNakladka = false, zaznaczenie = [], podswietlenia = [], kolor = '#e53935', kontury = true, marginesy = false, siatka = false, wybierz, przesun }: {
+/** Edycja tekstu bezpośrednio na slajdzie: zmiany trafiają do szkicu, a zapis w modelu odbywa się poza komponentem. */
+export type EdycjaTekstu = {
+  czyMoznaEdytowac: (obiekt: ObiektSlajdu) => boolean
+  zmien: (id: string, tekst: string) => void
+  zatwierdz: () => void
+  anuluj: (id: string) => void
+}
+/** Obiekt rysowany na żywo nad przestarzałym PDF: tło zakrywa stary tekst, a tekst pochodzi z modelu lub szkicu. */
+export type ZywyObiektPodgladu = { tlo: string; tekstPodstawy: string }
+
+const procentSzerokosci = (emu: number, slajd: SlajdPptx) => emu / slajd.szerokosc * 100
+
+export default function PodgladStrukturalny({ slajd, problemy, czyNakladka = false, zaznaczenie = [], podswietlenia = [], kolor = '#e53935', kontury = true, marginesy = false, siatka = false, wybierz, przesun, zywe, edycjaTekstu }: {
   slajd: SlajdPptx; problemy: ProblemPrezentacji[]; czyNakladka?: boolean; zaznaczenie?: string[]; podswietlenia?: string[]
   kolor?: string; kontury?: boolean; marginesy?: boolean; siatka?: boolean
   wybierz?: (id: string, wiele: boolean) => void; przesun?: (id: string, geometria: GeometriaPptx) => void
+  zywe?: Map<string, ZywyObiektPodgladu>; edycjaTekstu?: EdycjaTekstu
 }) {
+  const [edytowany, ustawEdytowany] = useState<{ numer: number; id: string } | null>(null)
+  const edytowaneId = edytowany?.numer === slajd.numer ? edytowany.id : null
   const powierzchnia = useRef<HTMLDivElement>(null)
   const ruch = useRef<{ id: string; x: number; y: number; geometria: GeometriaPptx; szerokosc: number; wysokosc: number; rozmiar: boolean } | null>(null)
   const [robocza, ustawRobocza] = useState<{ id: string; geometria: GeometriaPptx } | null>(null)
@@ -25,12 +41,23 @@ export default function PodgladStrukturalny({ slajd, problemy, czyNakladka = fal
       const zaznaczony = Boolean(id && zaznaczenie.includes(id))
       const podswietlony = Boolean(id && podswietlenia.includes(id))
       const edytowalny = Boolean(id && przesun && czyEdytowalny(obiekt))
+      const zywy = id ? zywe?.get(id) : undefined
+      const czyEdytowanyTekst = Boolean(id && edytowaneId === id && edycjaTekstu)
+      const czyRysujTekst = !czyNakladka || Boolean(zywy) || czyEdytowanyTekst
+      const styl = zywy || czyEdytowanyTekst ? odczytajStylTekstu(obiekt) : null
+      const tlo = zywy?.tlo ?? obiekt.wypelnienie ?? '#ffffff'
+      const rozmiarEmu = styl ? styl.rozmiarEmu ?? szacujRozmiarEmu(zywy?.tekstPodstawy ?? obiekt.tekst, geometria, styl.wciecia) : 0
+      const moznaEdytowacTekst = Boolean(id && edycjaTekstu?.czyMoznaEdytowac(obiekt))
       return <div key={obiekt.klucz} className={`poprawiacz-prezentacji__obiekt prezentacja-obiekt${zaznaczony ? ' prezentacja-obiekt--wybrany' : ''}`}
         data-tozsamosc={id ?? undefined} role={wybierz ? 'button' : undefined} tabIndex={wybierz ? 0 : undefined}
         aria-label={`${obiekt.nazwa || obiekt.typ}${!czyEdytowalny(obiekt) ? ' — tylko do odczytu' : ''}`}
         title={`${obiekt.nazwa || obiekt.typ}: ${obiekt.tekst}`}
         onClick={(zdarzenie) => { zdarzenie.stopPropagation(); if (id) wybierz?.(id, zdarzenie.ctrlKey || zdarzenie.metaKey || zdarzenie.shiftKey) }}
-        onKeyDown={(zdarzenie) => { if (id && ['Enter', ' '].includes(zdarzenie.key)) { zdarzenie.preventDefault(); wybierz?.(id, zdarzenie.ctrlKey || zdarzenie.shiftKey) } }}
+        onDoubleClick={() => { if (id && moznaEdytowacTekst) { wybierz?.(id, false); ustawEdytowany({ numer: slajd.numer, id }) } }}
+        onKeyDown={(zdarzenie) => {
+          if (id && zdarzenie.key === 'F2' && moznaEdytowacTekst) { zdarzenie.preventDefault(); wybierz?.(id, false); ustawEdytowany({ numer: slajd.numer, id }); return }
+          if (id && ['Enter', ' '].includes(zdarzenie.key)) { zdarzenie.preventDefault(); wybierz?.(id, zdarzenie.ctrlKey || zdarzenie.shiftKey) }
+        }}
         onPointerDown={(zdarzenie) => {
           if (!edytowalny || !id || zdarzenie.button !== 0) return
           zdarzenie.stopPropagation()
@@ -69,12 +96,29 @@ export default function PodgladStrukturalny({ slajd, problemy, czyNakladka = fal
         onPointerCancel={() => { ruch.current = null; ustawRobocza(null) }}
         style={{ left: `${emuNaProcent(geometria.x, slajd.szerokosc)}%`, top: `${emuNaProcent(geometria.y, slajd.wysokosc)}%`,
           width: `${emuNaProcent(geometria.cx, slajd.szerokosc)}%`, height: `${emuNaProcent(geometria.cy, slajd.wysokosc)}%`,
-          zIndex: obiekt.kolejnosc + 1, background: czyNakladka || obiekt.typ === 'grupa' ? 'transparent' : obiekt.wypelnienie ?? undefined,
+          zIndex: obiekt.kolejnosc + 1, background: zywy ? tlo : czyNakladka || obiekt.typ === 'grupa' ? 'transparent' : obiekt.wypelnienie ?? undefined,
+          ...(styl ? {
+            display: 'flex', flexDirection: 'column', justifyContent: styl.kotwica, lineHeight: 1.15,
+            padding: `${procentSzerokosci(styl.wciecia.g, slajd)}cqw ${procentSzerokosci(styl.wciecia.p, slajd)}cqw ${procentSzerokosci(styl.wciecia.d, slajd)}cqw ${procentSzerokosci(styl.wciecia.l, slajd)}cqw`,
+            fontSize: `${procentSzerokosci(rozmiarEmu, slajd)}cqw`, textAlign: styl.wyrownanie, fontWeight: styl.pogrubienie ? 700 : 400, fontStyle: styl.kursywa ? 'italic' : 'normal',
+            fontFamily: styl.czcionka ? `"${styl.czcionka}", sans-serif` : undefined, color: styl.kolor ?? kolorCzytelnyNaTle(tlo),
+          } as const : {}),
           borderWidth: podswietlony ? 3 : kandydaci.has(obiekt.klucz) ? 2 : kontury || zaznaczony ? 1 : 0,
           borderStyle: 'solid',
           borderColor: zaznaczony ? 'var(--ui-tekst)' : podswietlony ? kolor : kandydaci.has(obiekt.klucz) ? '#ef9200' : undefined,
           pointerEvents: wybierz ? 'auto' : 'none', touchAction: edytowalny ? 'none' : undefined }}>
-        {!czyNakladka && (obiekt.typ === 'obraz' ? 'Obraz' : obiekt.tabela ? `Tabela ${obiekt.tabela.wiersze} × ${obiekt.tabela.kolumny}` : obiekt.tekst.slice(0, 180))}
+        {czyEdytowanyTekst && id ? <textarea className="prezentacja-edycja-tekstu" aria-label={`Edycja tekstu: ${obiekt.nazwa || obiekt.typ}`} value={obiekt.tekst} autoFocus
+          style={{ background: tlo, textAlign: styl?.wyrownanie }}
+          onFocus={(zdarzenie) => zdarzenie.currentTarget.setSelectionRange(zdarzenie.currentTarget.value.length, zdarzenie.currentTarget.value.length)}
+          onChange={(zdarzenie) => edycjaTekstu?.zmien(id, zdarzenie.target.value)}
+          onBlur={() => { edycjaTekstu?.zatwierdz(); ustawEdytowany(null) }}
+          onKeyDown={(zdarzenie) => {
+            zdarzenie.stopPropagation()
+            if (zdarzenie.key === 'Enter' && !zdarzenie.shiftKey) { zdarzenie.preventDefault(); edycjaTekstu?.zatwierdz(); ustawEdytowany(null) }
+            else if (zdarzenie.key === 'Escape') { zdarzenie.preventDefault(); edycjaTekstu?.anuluj(id); ustawEdytowany(null) }
+          }}
+          onPointerDown={(zdarzenie) => zdarzenie.stopPropagation()} onClick={(zdarzenie) => zdarzenie.stopPropagation()} onDoubleClick={(zdarzenie) => zdarzenie.stopPropagation()} />
+          : czyRysujTekst && (obiekt.typ === 'obraz' ? 'Obraz' : obiekt.tabela ? `Tabela ${obiekt.tabela.wiersze} × ${obiekt.tabela.kolumny}` : zywy ? obiekt.tekst : obiekt.tekst.slice(0, 180))}
         {zaznaczony && edytowalny && <span data-rozmiar="tak" className="prezentacja-uchwyt" aria-hidden="true" />}
       </div>
     })}

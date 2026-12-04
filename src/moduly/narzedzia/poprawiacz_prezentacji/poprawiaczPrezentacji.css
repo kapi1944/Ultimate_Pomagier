@@ -144,7 +144,7 @@
 .prezentacja-podglad > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .prezentacja-podglad > canvas[hidden] { display: none; }
 .prezentacja-podglad__komunikat { position: absolute; inset: auto 0 0; z-index: 10001; margin: 0; padding: 6px; background: var(--ui-powierzchnia); }
-.prezentacja-struktura { position: relative; width: 100%; background: white; overflow: hidden; border: 0; }
+.prezentacja-struktura { position: relative; width: 100%; background: white; overflow: hidden; border: 0; container-type: inline-size; }
 .prezentacja-podglad > .prezentacja-struktura { position: absolute; inset: 0; height: 100%; }
 .prezentacja-struktura--nakladka { background: transparent; }
 .prezentacja-struktura--siatka { background-image: linear-gradient(#80808033 1px, transparent 1px), linear-gradient(90deg, #80808033 1px, transparent 1px); background-size: 2% 2%; }
@@ -174,3 +174,10 @@
 .poprawiacz-prezentacji__uklad--przygotowanie .poprawiacz-prezentacji__lewy-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 @media (max-width: 900px) { .poprawiacz-prezentacji__uklad--przygotowanie .poprawiacz-prezentacji__lewy-panel { grid-template-columns: minmax(0, 1fr); } }
 .prezentacja-prowadnice { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent calc(50% - .5px), #008cdd88 50%, transparent calc(50% + .5px)), linear-gradient(90deg, transparent calc(50% - .5px), #008cdd88 50%, transparent calc(50% + .5px)); z-index: 10000; }
+
+/* Miniatury z obrazu PDF, podgląd tekstu na żywo i edycja tekstu bezpośrednio na slajdzie. */
+.prezentacja-miniatura { display: block; position: relative; width: 100%; margin-top: 4px; background: #fff; overflow: hidden; }
+.prezentacja-miniatura canvas { display: block; width: 100%; height: 100%; }
+.prezentacja-miniatura .prezentacja-struktura { position: absolute; inset: 0; height: 100%; }
+.prezentacja-edycja-tekstu { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; box-sizing: border-box; margin: 0; padding: inherit; resize: none; overflow: auto; border: 0; outline: 2px solid #1674c4; outline-offset: -2px; font: inherit; line-height: inherit; color: inherit; white-space: pre-wrap; }
+.prezentacja-podglad__odswiezanie { position: absolute; top: 6px; right: 6px; z-index: 10001; margin: 0; padding: 3px 8px; border-radius: 4px; background: var(--ui-powierzchnia); color: var(--ui-tekst-drugi); font-size: 12px; opacity: .92; pointer-events: none; }

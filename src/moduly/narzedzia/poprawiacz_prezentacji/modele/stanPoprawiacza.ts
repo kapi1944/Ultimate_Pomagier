@@ -16,6 +16,8 @@ export type DanePoprawiacza = {
   zaznaczenie: string[]
   widok: WidokSlajdu
   rewizja: number
+  /** Jak `rewizja`, lecz bez zapisów samego tekstu: formularz właściwości nie jest wtedy odtwarzany od zera. */
+  rewizjaStrukturalna: number
   rewizjaRenderu: number | null
   stan: StanPoprawiacza
   prezentacja: PlikPrezentacji | null
@@ -32,7 +34,7 @@ export type AkcjaPoprawiacza =
   | { typ: 'ZAZNACZENIE'; identyfikatory: string[] }
   | { typ: 'WIDOK'; widok: WidokSlajdu }
   | { typ: 'RENDER'; rewizja: number }
-  | { typ: 'ZAPISZ_OPERACJE'; model: ModelPptx; analiza: WynikAnalizyPrezentacji; transakcja: TransakcjaPrezentacji; raport?: RaportPoprawek }
+  | { typ: 'ZAPISZ_OPERACJE'; model: ModelPptx; analiza: WynikAnalizyPrezentacji; transakcja: TransakcjaPrezentacji; raport?: RaportPoprawek; tylkoTekst?: boolean }
   | { typ: 'HISTORIA'; model: ModelPptx; analiza: WynikAnalizyPrezentacji; kierunek: 'przed' | 'po' }
   | { typ: 'WYBIERZ_PLIK'; pliki: File[] }
   | { typ: 'USUN_PLIK' }
@@ -44,7 +46,7 @@ export type AkcjaPoprawiacza =
 
 export const poczatkowyStanPoprawiacza: DanePoprawiacza = {
   oryginal: null, punktKontrolny: null, historia: [], ponawianie: [], indeksSlajdu: 0, tryb: 'ROBOCZY', zaznaczenie: [],
-  widok: { zoom: 1, x: 0, y: 0 }, rewizja: 0, rewizjaRenderu: null,
+  widok: { zoom: 1, x: 0, y: 0 }, rewizja: 0, rewizjaStrukturalna: 0, rewizjaRenderu: null,
   stan: 'BRAK_PLIKU', prezentacja: null, blad: null,
   model: null, analiza: null, raport: null,
 }
@@ -57,12 +59,13 @@ export function zmienStanPoprawiacza(dane: DanePoprawiacza, akcja: AkcjaPoprawia
   if (akcja.typ === 'WIDOK') return { ...dane, widok: akcja.widok }
   if (akcja.typ === 'RENDER') return akcja.rewizja === dane.rewizja ? { ...dane, rewizjaRenderu: akcja.rewizja } : dane
   if (akcja.typ === 'ZAPISZ_OPERACJE') return { ...dane, stan: 'GOTOWE', model: akcja.model, analiza: akcja.analiza,
-    raport: akcja.raport ?? null, historia: akcja.transakcja.czesci.length ? ograniczHistorie([...dane.historia, akcja.transakcja]) : dane.historia, ponawianie: akcja.transakcja.czesci.length ? [] : dane.ponawianie, rewizja: dane.rewizja + 1, blad: null }
+    raport: akcja.raport ?? null, historia: akcja.transakcja.czesci.length ? ograniczHistorie([...dane.historia, akcja.transakcja]) : dane.historia, ponawianie: akcja.transakcja.czesci.length ? [] : dane.ponawianie, rewizja: dane.rewizja + 1,
+    rewizjaStrukturalna: akcja.tylkoTekst ? dane.rewizjaStrukturalna : dane.rewizjaStrukturalna + 1, blad: null }
   if (akcja.typ === 'HISTORIA') {
     const cofanie = akcja.kierunek === 'przed'
     const transakcja = (cofanie ? dane.historia : dane.ponawianie).at(-1)
     if (!transakcja) return dane
-    return { ...dane, stan: 'GOTOWE', model: akcja.model, analiza: akcja.analiza, raport: null, blad: null, rewizja: dane.rewizja + 1,
+    return { ...dane, stan: 'GOTOWE', model: akcja.model, analiza: akcja.analiza, raport: null, blad: null, rewizja: dane.rewizja + 1, rewizjaStrukturalna: dane.rewizjaStrukturalna + 1,
       historia: cofanie ? dane.historia.slice(0, -1) : [...dane.historia, transakcja],
       ponawianie: cofanie ? [...dane.ponawianie, transakcja] : dane.ponawianie.slice(0, -1) }
   }

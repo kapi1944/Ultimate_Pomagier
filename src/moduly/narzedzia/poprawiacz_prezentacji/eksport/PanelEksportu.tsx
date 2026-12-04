@@ -147,7 +147,7 @@ export default function PanelEksportu({ model, nazwa, daneOkladki, czyZajety, us
         if (plik) void wykonaj(async () => { const dane = await plik.arrayBuffer(); await sprawdzPdfPrezentacji(dane, model.slajdy.length); odbierzRender({ model, bufor: dane, uwagi: ['PDF wczytano ręcznie. Sprawdź zgodność jego treści i kolejności z aktualnym PPTX.'] }) })
       }} /></label>
       <p className="narzedzia__opis">Windows desktop: lokalny PowerPoint lub LibreOffice. Linux desktop: lokalny LibreOffice. W przeglądarce i na Androidzie wczytaj PDF wyeksportowany ze wszystkich slajdów aktualnego PPTX.</p>
-      {render?.model === model && render.uwagi.length > 0 && <details open><summary>Uwagi z renderowania ({render.uwagi.length})</summary><ul className="poprawiacz-prezentacji__lista">{render.uwagi.map((uwaga, indeks) => <li key={indeks}>{uwaga}</li>)}</ul></details>}
+      {render?.model === model && render.uwagi.length > 0 && <details><summary>Uwagi z renderowania ({render.uwagi.length})</summary><ul className="poprawiacz-prezentacji__lista">{render.uwagi.map((uwaga, indeks) => <li key={indeks}>{uwaga}</li>)}</ul></details>}
     </section>}
     <section className="narzedzia__panel" aria-label="Generator okładek SEMPER">
       <h2>Okładki SEMPER — osobne kompozycje z wzorców</h2>

@@ -169,7 +169,7 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | `src/moduly/dokumenty/wspolne/WyborZapisanegoUkladu.tsx` | V4-09 | V4-10, V4-11, V4-12, V4-13, V4-14, V4-15 | — | 0 |
 | `src/moduly/narzedzia/WidokNarzedzi.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/PanelPrzygotowania.tsx` | V4-17 | — | — | 1 |
-| `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PanelEksportu.tsx` | V4-17 | — | — | 2 |
+| `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PanelEksportu.tsx` | V4-17 | — | — | 1 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PodgladWydruku.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/PodgladStrukturalny.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/WidokPoprawiaczaPrezentacji.tsx` | V4-17 | — | — | 1 |
@@ -277,6 +277,8 @@ Lokalna karta KartaRejestruSzczegolow należy do V4-06. Wspólny arkusz `src/mod
 | `src/wspolne/import/ImporterDanychSzkoleniaZMaila.tsx` | V4-09 | V4-13 | — | 2 |
 
 | `src/wspolne/ocr/ImporterListyOcr.tsx` | V4-09 | V4-07, V4-11 | — | 2 |
+
+| `src/moduly/narzedzia/poprawiacz_prezentacji/MiniaturaSlajdu.tsx` | V4-17 | — | — | 0 |
 
 | `src/moduly/narzedzia/poprawiacz_prezentacji/PodgladSlajdu.tsx` | V4-17 | — | — | 0 |
 

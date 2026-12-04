@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import IkonaMenu from '../../../aplikacja/menu/IkonaMenu'
-import { poczatkowyStanPoprawiacza, zmienStanPoprawiacza } from './modele/stanPoprawiacza'
+import { poczatkowyStanPoprawiacza, zmienStanPoprawiacza, type AkcjaPoprawiacza } from './modele/stanPoprawiacza'
 import type { OperacjaPrezentacji } from './modele/modelPrezentacji'
 import { otworzPptx } from './pptx/otworzPptx'
 import { analizujPrezentacje } from './analiza/analizujPrezentacje'
@@ -13,6 +13,7 @@ import PanelAnalizy from './analiza/PanelAnalizy'
 import PanelPrzygotowania from './PanelPrzygotowania'
 import PanelEksportu from './eksport/PanelEksportu'
 import { pusteDaneOkladki } from './operacje/mapowanieDanych'
+import { dodajRender, przytnijRendery, type KontekstRenderow } from './podglad/renderyPodgladu'
 import './poprawiaczPrezentacji.css'
 
 const operacjePoczatkowe: OperacjaPrezentacji[] = [
@@ -21,7 +22,19 @@ const operacjePoczatkowe: OperacjaPrezentacji[] = [
 ]
 
 export default function WidokPoprawiaczaPrezentacji() {
-  const [dane, wyslijAkcje] = useReducer(zmienStanPoprawiacza, poczatkowyStanPoprawiacza)
+  const [dane, wyslijBezposrednio] = useReducer(zmienStanPoprawiacza, poczatkowyStanPoprawiacza)
+  // Najnowszy stan dostępny od razu po akcji: zapisy w tle (np. tekstu) nie mogą czytać nieaktualnego modelu z domknięcia.
+  const daneRef = useRef(poczatkowyStanPoprawiacza)
+  const [numeryModeli] = useState(() => new WeakMap<ModelPptx, number>())
+  const licznikModeli = useRef(0)
+  const wyslijAkcje = useCallback((akcja: AkcjaPoprawiacza) => {
+    daneRef.current = zmienStanPoprawiacza(daneRef.current, akcja)
+    if ('model' in akcja && !numeryModeli.has(akcja.model)) numeryModeli.set(akcja.model, ++licznikModeli.current)
+    wyslijBezposrednio(akcja)
+  }, [numeryModeli])
+  const kontekstRenderow = useCallback((): KontekstRenderow => ({
+    biezacy: daneRef.current.model, oryginal: daneRef.current.oryginal, numer: (model) => numeryModeli.get(model as ModelPptx) ?? -1,
+  }), [numeryModeli])
   const [czyPrzeciagany, ustawCzyPrzeciagany] = useState(false)
   const [operacje, ustawOperacje] = useState(operacjePoczatkowe)
   const [rendery, ustawRendery] = useState<RenderPodgladu[]>([])
@@ -33,8 +46,6 @@ export default function WidokPoprawiaczaPrezentacji() {
   const modal = useRef<HTMLDialogElement>(null)
   const operacjaWToku = useRef(false)
   const numerRenderu = useRef(0)
-  const biezaceModele = useRef({ model: dane.model, oryginal: dane.oryginal })
-  useEffect(() => { biezaceModele.current = { model: dane.model, oryginal: dane.oryginal } }, [dane.model, dane.oryginal])
   const czyZajety = czyPrzygotowanie || dane.stan === 'ANALIZOWANIE' || dane.stan === 'MODYFIKOWANIE'
   const wybrane = operacje.filter((operacja) => operacja.czyWybrana).map((operacja) => operacja.id)
   const trafienia = dane.analiza?.problemy.filter((problem) => wybrane.includes(problem.typ)) ?? []
@@ -58,34 +69,39 @@ export default function WidokPoprawiaczaPrezentacji() {
     }
   }
 
-  async function zapiszOperacje(model: ModelPptx, nazwa: string) {
-    if (!dane.model) return
-    const transakcja = await utworzTransakcje(dane.model, model, nazwa)
-    wyslijAkcje({ typ: 'ZAPISZ_OPERACJE', model, analiza: analizujPrezentacje(model), transakcja })
+  async function zapiszOperacje(model: ModelPptx, nazwa: string, opcje?: { tylkoTekst?: boolean }) {
+    const przed = daneRef.current.model
+    if (!przed) return
+    const transakcja = await utworzTransakcje(przed, model, nazwa)
+    wyslijAkcje({ typ: 'ZAPISZ_OPERACJE', model, analiza: analizujPrezentacje(model), transakcja, tylkoTekst: opcje?.tylkoTekst })
     ustawKopie(null)
-    ustawRendery((obecne) => obecne.filter((render) => render.model === dane.oryginal))
+    // Poprzedni render zostaje jako przestarzały podgląd do czasu przyjścia nowego.
+    ustawRendery((obecne) => przytnijRendery(obecne, kontekstRenderow()))
   }
 
   async function zmienHistorie(kierunek: 'przed' | 'po') {
-    if (!dane.model || operacjaWToku.current || czyZajety) return
-    const transakcja = (kierunek === 'przed' ? dane.historia : dane.ponawianie).at(-1)
+    const biezace = daneRef.current
+    if (!biezace.model || operacjaWToku.current || czyZajety) return
+    const transakcja = (kierunek === 'przed' ? biezace.historia : biezace.ponawianie).at(-1)
     if (!transakcja) return
     operacjaWToku.current = true; ustawCzyPrzygotowanie(true)
     try {
-      const model = await odtworzTransakcje(dane.model, transakcja, kierunek)
+      const model = await odtworzTransakcje(biezace.model, transakcja, kierunek)
       wyslijAkcje({ typ: 'HISTORIA', model, analiza: analizujPrezentacje(model), kierunek })
       ustawKopie(null)
-      ustawRendery((obecne) => obecne.filter((render) => render.model === dane.oryginal))
+      ustawRendery((obecne) => przytnijRendery(obecne, kontekstRenderow()))
     } catch (blad) { wyslijAkcje({ typ: 'BLAD', blad: blad instanceof Error ? blad.message : 'Błąd historii.' }) }
     finally { operacjaWToku.current = false; ustawCzyPrzygotowanie(false) }
   }
 
   const odbierzRender = useCallback((render: RenderPodgladu) => {
-    if (render.model !== biezaceModele.current.model && render.model !== biezaceModele.current.oryginal) return
+    const { model, oryginal, rewizja } = daneRef.current
+    // Render starszej wersji, który skończył się po kolejnej edycji, nadal jest lepszy niż brak obrazu.
+    if (render.model !== model && render.model !== oryginal && !numeryModeli.has(render.model)) return
     const klucz = ++numerRenderu.current
-    ustawRendery((obecne) => [...obecne.filter((stary) => (stary.model === dane.oryginal || stary.model === dane.model) && stary.model !== render.model), { ...render, klucz }])
-    if (render.model === dane.model) wyslijAkcje({ typ: 'RENDER', rewizja: dane.rewizja })
-  }, [dane.model, dane.oryginal, dane.rewizja])
+    ustawRendery((obecne) => dodajRender(obecne, { ...render, klucz }, kontekstRenderow()))
+    if (render.model === model) wyslijAkcje({ typ: 'RENDER', rewizja })
+  }, [kontekstRenderow, numeryModeli, wyslijAkcje])
 
   async function analizuj() {
     if (!dane.prezentacja || operacjaWToku.current) return
@@ -134,7 +150,7 @@ export default function WidokPoprawiaczaPrezentacji() {
       </ol>
       {dane.blad && <p role="alert">{dane.blad}</p>}
       {czyZajety && <p role="status">{dane.stan === 'ANALIZOWANIE' ? 'Analizowanie prezentacji…' : 'Stosowanie i weryfikacja poprawek…'}</p>}
-      {dane.model && <TrybyPrezentacji dane={dane} wyslij={wyslijAkcje} zapisz={zapiszOperacje} historia={(kierunek) => void zmienHistorie(kierunek)} czyZajety={czyZajety} ustawZajety={ustawCzyPrzygotowanie} rendery={rendery} odbierzRender={odbierzRender} />}
+      {dane.model && <TrybyPrezentacji dane={dane} wyslij={wyslijAkcje} zapisz={zapiszOperacje} historia={(kierunek) => void zmienHistorie(kierunek)} czyZajety={czyZajety} ustawZajety={ustawCzyPrzygotowanie} rendery={rendery} odbierzRender={odbierzRender} pobierzDane={() => daneRef.current} />}
       <div className="poprawiacz-prezentacji__uklad poprawiacz-prezentacji__uklad--przygotowanie">
         <div className="poprawiacz-prezentacji__lewy-panel">
           <section className="narzedzia__panel" aria-labelledby="poprawiacz-plik">

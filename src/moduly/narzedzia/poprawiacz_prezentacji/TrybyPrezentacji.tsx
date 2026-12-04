@@ -10,15 +10,25 @@ import { czyEdytowalny, edytujSlajd, type ZmianaObiektu } from './operacje/edycj
 import { normalizujKolorRoznic, pobierzKolorRoznic, zapiszKolorRoznic } from './modele/preferencjePodgladu'
 import { porownajPiksele } from './operacje/porownaniePikseli'
 import { czyPlatformaRenderujePptx, otworzPdfPrezentacji, renderujStronePdf, renderujPptxDoPdf, sprawdzPdfPrezentacji } from './eksport/renderowaniePdf'
-import PodgladSlajdu, { type PamiecPodgladu } from './PodgladSlajdu'
-import PodgladStrukturalny from './PodgladStrukturalny'
+import PodgladSlajdu from './PodgladSlajdu'
+import MiniaturaSlajdu from './MiniaturaSlajdu'
 import WlasciwosciObiektu from './WlasciwosciObiektu'
+import type { EdycjaTekstu } from './PodgladStrukturalny'
+import { czyMoznaEdytowacTekst, nalozSzkicNaSlajd } from './operacje/szkicTekstu'
+import { sasiedniWidoczny, widoczneIndeksySlajdow, wyznaczSlajdyDoKontroli } from './operacje/slajdyDoKontroli'
+import { useSzkicTekstu } from './podglad/useSzkicTekstu'
+import { pobierzMenedzeraPdf, zwolnijNieuzywaneMenedzeryPdf } from './podglad/menedzeryPdf'
+
+/** Po edycji lokalny renderer dostaje chwilę spokoju, by nie startować pełnego eksportu przy każdym zapisie. */
+const OPOZNIENIE_RENDERU_PO_EDYCJI_MS = 1200
 
 export type RenderPodgladu = { model: ModelPptx; bufor: ArrayBuffer; uwagi: string[]; klucz?: number; silnik?: 'PowerPoint' | 'LibreOffice' }
 
-export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZajety, ustawZajety, rendery, odbierzRender }: {
-  dane: DanePoprawiacza; wyslij: Dispatch<AkcjaPoprawiacza>; zapisz: (model: ModelPptx, nazwa: string) => Promise<void>
+export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZajety, ustawZajety, rendery, odbierzRender, pobierzDane }: {
+  dane: DanePoprawiacza; wyslij: Dispatch<AkcjaPoprawiacza>; zapisz: (model: ModelPptx, nazwa: string, opcje?: { tylkoTekst?: boolean }) => Promise<void>
   historia: (kierunek: 'przed' | 'po') => void; czyZajety: boolean; ustawZajety: (wartosc: boolean) => void; rendery: RenderPodgladu[]; odbierzRender: (render: RenderPodgladu) => void
+  /** Najnowszy stan synchronicznie — zapisy w tle nie mogą polegać na domknięciu z ostatniego renderu. */
+  pobierzDane: () => DanePoprawiacza
 }) {
   const { zalogowanyUzytkownik } = useKontekstUzytkownika()
   const uzytkownik = zalogowanyUzytkownik?.id ?? 'anonim'
@@ -34,6 +44,8 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
   const [oryginalWidoczny, ustawOryginalWidoczny] = useState(true)
   const [aktualnyWidoczny, ustawAktualnyWidoczny] = useState(true)
   const [filtr, ustawFiltr] = useState('Wszystkie')
+  // Tryb skupienia: widoczne tylko slajdy niepewne lub wymagające poprawek. Domyślnie wyłączony.
+  const [tylkoDoKontroli, ustawTylkoDoKontroli] = useState(false)
   const [statusy, ustawStatusy] = useState<Record<string, string>>({})
   const [blad, ustawBlad] = useState('')
   const [wynikPikseli, ustawWynikPikseli] = useState<{ rewizja: number; numer: number; pdfOryginalu?: number; pdfAktualny?: number; opis: string } | null>(null)
@@ -44,7 +56,8 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
   const [szerokoscMiniatur, ustawSzerokoscMiniatur] = useState(130)
   const [szerokoscWlasciwosci, ustawSzerokoscWlasciwosci] = useState(280)
   const korzen = useRef<HTMLElement>(null)
-  const [pamiec] = useState<PamiecPodgladu>(() => new Map())
+  const miniatury = useRef<HTMLElement>(null)
+  const { zarzadca: szkicTekstu, szkic } = useSzkicTekstu({ pobierzDane, zapisz, zglosBlad: ustawBlad, czyOperacjaWToku: () => blokada.current })
   const zadania = useRef({ numer: 0 })
   const blokada = useRef(false)
   const przesuwanie = useRef<{ x: number; y: number; poczatekX: number; poczatekY: number; skala: number } | null>(null)
@@ -52,13 +65,27 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
   const oryginal = dane.oryginal?.slajdy.find((stary) => stary.czesc === slajd.czesc)
   const roznice = useMemo(() => dane.oryginal && dane.model ? porownajPrezentacje(dane.oryginal, dane.model) : [], [dane.oryginal, dane.model])
   const uwagi = useMemo(() => analizujUklad(slajd), [slajd])
+  const slajdPodgladu = useMemo(() => nalozSzkicNaSlajd(slajd, szkic), [slajd, szkic])
   const wybrane = slajd.obiekty.filter((obiekt) => dane.zaznaczenie.includes(tozsamoscObiektu(slajd, obiekt) ?? ''))
   const aktualnyPdf = rendery.find((render) => render.model === dane.model)
   const oryginalnyPdf = rendery.find((render) => render.model === dane.oryginal)
+  // Gdy PDF bieżącej wersji jeszcze powstaje, pokazujemy najświeższy starszy (albo PDF oryginału) z naniesionymi zmianami na żywo.
+  const przestarzalyPdf = rendery.find((render) => render.model !== dane.model && render.model !== dane.oryginal) ?? oryginalnyPdf
   const czyPorownanie = dane.tryb === 'PORÓWNAWCZY'
+  const pdfPodgladu = czyPorownanie ? aktualnyPdf : aktualnyPdf ?? przestarzalyPdf
   const czyPelny = dane.tryb === 'PEŁNOEKRANOWY'
   const czyWiernePorownanie = Boolean(aktualnyPdf && oryginalnyPdf)
   const zajety = czyZajety || renderowanie
+  const uwagiWszystkichSlajdow = useMemo(() => dane.model!.slajdy.flatMap(analizujUklad), [dane.model])
+  const doKontroli = useMemo(() => wyznaczSlajdyDoKontroli({
+    problemy: dane.analiza?.problemy ?? [], uwagiUkladu: uwagiWszystkichSlajdow, roznice,
+    statusRoznicy: (roznica) => statusy[`${dane.rewizja}:${roznica.id}`], uwagiRenderu: pdfPodgladu?.uwagi ?? [],
+  }), [dane.analiza, dane.rewizja, uwagiWszystkichSlajdow, roznice, statusy, pdfPodgladu])
+  const liczbaSlajdow = dane.model!.slajdy.length
+  const widoczne = useMemo(() => widoczneIndeksySlajdow(liczbaSlajdow, tylkoDoKontroli ? doKontroli : null, dane.indeksSlajdu), [liczbaSlajdow, tylkoDoKontroli, doKontroli, dane.indeksSlajdu])
+  const poprzedniWidoczny = sasiedniWidoczny(widoczne, dane.indeksSlajdu, -1)
+  const nastepnyWidoczny = sasiedniWidoczny(widoczne, dane.indeksSlajdu, 1)
+  const menedzerMiniatur = pdfPodgladu?.bufor ? pobierzMenedzeraPdf(pdfPodgladu.bufor, slajd.szerokosc / slajd.wysokosc) : undefined
   const celRenderu = !aktualnyPdf ? dane.model : czyPorownanie && !oryginalnyPdf ? dane.oryginal : null
 
   useEffect(() => {
@@ -77,7 +104,8 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       if (!aktualne) return
       ustawAutomatycznyRender({ model: celRenderu })
       const zadanie = renderujPptxDoPdf(celRenderu).then((wynik) => {
-        if (aktualne) odbierzRender({ model: celRenderu, ...wynik })
+        // Wynik trafia do stanu także wtedy, gdy użytkownik zdążył edytować dalej: starszy render jest lepszy niż brak obrazu.
+        odbierzRender({ model: celRenderu, ...wynik })
       }).catch((przyczyna: unknown) => {
         if (!aktualne) return
         const blad = przyczyna instanceof Error ? przyczyna.message : 'Nie udało się wyrenderować PPTX.'
@@ -87,15 +115,28 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       renderWToku.current = zadanie
       await zadanie
       if (renderWToku.current === zadanie) renderWToku.current = null
-    }, 350)
+    }, przestarzalyPdf && celRenderu === dane.model ? OPOZNIENIE_RENDERU_PO_EDYCJI_MS : 350)
     return () => { aktualne = false; window.clearTimeout(opoznienie) }
-  }, [celRenderu, czyRenderLokalny, odbierzRender])
+  }, [celRenderu, czyRenderLokalny, odbierzRender, przestarzalyPdf, dane.model])
 
   useEffect(() => {
-    const zasoby = pamiec
+    zwolnijNieuzywaneMenedzeryPdf(rendery.map((render) => render.bufor))
+  }, [rendery])
+  useEffect(() => {
     const kontrola = zadania.current
-    return () => { kontrola.numer++; for (const obraz of zasoby.values()) { obraz.width = 0; obraz.height = 0 }; zasoby.clear() }
-  }, [pamiec, zadania])
+    return () => { kontrola.numer++; zwolnijNieuzywaneMenedzeryPdf([]) }
+  }, [zadania])
+  // Zmiana slajdu lub trybu zapisuje oczekujący szkic tekstu w tle.
+  useEffect(() => { void szkicTekstu.zatwierdz() }, [szkicTekstu, dane.indeksSlajdu, dane.tryb])
+  // Aktywna miniatura zostaje w widoku przy szybkim przeglądaniu klawiaturą.
+  useEffect(() => {
+    const lista = miniatury.current
+    const aktywna = lista?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!lista || !aktywna) return
+    const gora = aktywna.offsetTop - lista.offsetTop
+    if (gora < lista.scrollTop) lista.scrollTop = gora
+    else if (gora + aktywna.offsetHeight > lista.scrollTop + lista.clientHeight) lista.scrollTop = gora + aktywna.offsetHeight - lista.clientHeight
+  }, [dane.indeksSlajdu, dane.tryb])
   useEffect(() => {
     const kontrola = zadania.current
     kontrola.numer++
@@ -119,27 +160,47 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
   async function wykonaj(operacja: () => Promise<void>) {
     if (zajety || blokada.current) return
     blokada.current = true; ustawRenderowanie(true); ustawZajety(true); ustawBlad('')
-    try { await operacja() }
+    try { await szkicTekstu.zatwierdz(true); await operacja() }
     catch (przyczyna) { ustawBlad(przyczyna instanceof Error ? przyczyna.message : 'Nie udało się wykonać operacji.') }
     finally { blokada.current = false; ustawRenderowanie(false); ustawZajety(false) }
   }
   function zmien(zmiany: ZmianaObiektu[], nazwa: string) {
+    const czesc = slajd.czesc
     void wykonaj(async () => {
-      await zapisz(await edytujSlajd(dane.model!, slajd, zmiany, oryginal, dane.oryginal ?? undefined), nazwa)
+      // Model czytamy w chwili zapisu: wcześniejszy zapis tekstu w tle mógł go już zmienić.
+      const aktualne = pobierzDane(), model = aktualne.model!
+      const biezacy = model.slajdy.find((pozycja) => pozycja.czesc === czesc) ?? slajd
+      await zapisz(await edytujSlajd(model, biezacy, zmiany, aktualne.oryginal?.slajdy.find((pozycja) => pozycja.czesc === czesc), aktualne.oryginal ?? undefined), nazwa)
     })
   }
+  function cofnijLubPonow(kierunek: 'przed' | 'po') { void szkicTekstu.zatwierdz(true).then(() => historia(kierunek)) }
+  const edycjaTekstu: EdycjaTekstu | undefined = dane.tryb === 'ROBOCZY' ? {
+    czyMoznaEdytowac: czyMoznaEdytowacTekst,
+    zmien: (id, tekst) => szkicTekstu.zmienCalyTekst(id, tekst),
+    zatwierdz: () => { void szkicTekstu.zatwierdz() },
+    anuluj: (id) => szkicTekstu.anuluj(id),
+  } : undefined
   function wybierz(id: string, wiele: boolean) {
     wyslij({ typ: 'ZAZNACZENIE', identyfikatory: wiele || czyWiele ? dane.zaznaczenie.includes(id) ? dane.zaznaczenie.filter((stary) => stary !== id) : [...dane.zaznaczenie, id] : [id] })
   }
+  function przelaczSkupienie(wlaczone: boolean) {
+    ustawTylkoDoKontroli(wlaczone)
+    if (!wlaczone || doKontroli.has(dane.indeksSlajdu + 1)) return
+    const numery = [...doKontroli.keys()].sort((a, b) => a - b)
+    const cel = numery.find((numer) => numer - 1 > dane.indeksSlajdu) ?? numery[0]
+    if (cel !== undefined) wyslij({ typ: 'SLAJD', indeks: cel - 1 })
+  }
   function zmienTryb(tryb: TrybPrezentacji) { wyslij({ typ: 'TRYB', tryb }); ustawBlad('') }
   function podglad(wersja: SlajdPptx, czyOryginal = false) {
-    const render = czyOryginal ? oryginalnyPdf : aktualnyPdf
-    const pdf = czyPorownanie && !czyWiernePorownanie ? undefined : render?.bufor
+    const render = czyOryginal ? oryginalnyPdf : pdfPodgladu
+    const bufor = czyPorownanie && !czyWiernePorownanie ? undefined : render?.bufor
+    const menedzer = bufor ? pobierzMenedzeraPdf(bufor, slajd.szerokosc / slajd.wysokosc) : undefined
+    const podstawa = czyOryginal ? undefined : render?.model.slajdy.find((pozycja) => pozycja.czesc === slajd.czesc)
     const podswietleniaRoznic = rozniceWidoczne && (czyOryginal ? oryginalWidoczny : aktualnyWidoczny)
       ? roznice.filter((roznica) => roznica.czesc === slajd.czesc && roznica.tozsamosc).map((roznica) => roznica.tozsamosc!) : []
     const podswietlenia = [...podswietleniaRoznic, ...(!czyOryginal && problemyWidoczne ? slajd.obiekty.filter((obiekt) => uwagi.some((uwaga) => uwaga.obiekt === obiekt.id)).map((obiekt) => tozsamoscObiektu(slajd, obiekt)).filter((id): id is string => Boolean(id)) : [])]
     const obraz = <PodgladSlajdu slajd={wersja} problemy={czyOryginal ? [] : dane.analiza?.problemy ?? []}
-      pdf={pdf} kluczRenderu={`${czyOryginal ? 'oryginal' : dane.rewizja}:${render?.klucz ?? 'struktura'}`} pamiec={pamiec}
+      menedzer={menedzer} podstawa={podstawa} edycjaTekstu={czyOryginal ? undefined : edycjaTekstu}
       zaznaczenie={dane.zaznaczenie} podswietlenia={podswietlenia} kolor={kolor} kontury={kontury} marginesy={marginesy} siatka={siatka && dane.tryb === 'ROBOCZY'}
       wybierz={wybierz} przesun={dane.tryb !== 'ROBOCZY' || zajety ? undefined : (id, geometria) => {
         const obiekt = slajd.obiekty.find((kandydat) => tozsamoscObiektu(slajd, kandydat) === id)
@@ -160,24 +221,25 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       const klawisz = zdarzenie.key
       if (klawisz === 'Escape') { zdarzenie.preventDefault(); zmienTryb('ROBOCZY'); return }
       if ((zdarzenie.ctrlKey || zdarzenie.metaKey) && ['z', 'y'].includes(klawisz.toLowerCase())) {
-        zdarzenie.preventDefault(); if (!zajety) historia(klawisz.toLowerCase() === 'y' || zdarzenie.shiftKey ? 'po' : 'przed'); return
+        zdarzenie.preventDefault(); if (!zajety) cofnijLubPonow(klawisz.toLowerCase() === 'y' || zdarzenie.shiftKey ? 'po' : 'przed'); return
       }
-      const indeks = klawisz === 'Home' ? 0 : klawisz === 'End' ? dane.model!.slajdy.length - 1 : ['ArrowRight', 'ArrowDown'].includes(klawisz) ? dane.indeksSlajdu + 1 : ['ArrowLeft', 'ArrowUp'].includes(klawisz) ? dane.indeksSlajdu - 1 : null
+      const indeks = klawisz === 'Home' ? widoczne[0] : klawisz === 'End' ? widoczne.at(-1)! : ['ArrowRight', 'ArrowDown'].includes(klawisz) ? nastepnyWidoczny : ['ArrowLeft', 'ArrowUp'].includes(klawisz) ? poprzedniWidoczny : null
       if (indeks !== null) { zdarzenie.preventDefault(); wyslij({ typ: 'SLAJD', indeks }) }
     }}>
     <div className="poprawiacz-prezentacji__akcje" aria-label="Wybór trybu">
       {([['ROBOCZY', 'Roboczy'], ['PEŁNOEKRANOWY', 'Pełnoekranowy'], ['PORÓWNAWCZY', 'Porównawczy']] as const).map(([tryb, nazwa]) => <button type="button" key={tryb} aria-pressed={dane.tryb === tryb} onClick={() => zmienTryb(tryb)}>{nazwa}</button>)}
-      <button type="button" disabled={!dane.historia.length || zajety} onClick={() => historia('przed')}>Cofnij</button>
-      <button type="button" disabled={!dane.ponawianie.length || zajety} onClick={() => historia('po')}>Ponów</button>
+      <button type="button" disabled={!dane.historia.length || zajety} onClick={() => cofnijLubPonow('przed')}>Cofnij</button>
+      <button type="button" disabled={!dane.ponawianie.length || zajety} onClick={() => cofnijLubPonow('po')}>Ponów</button>
       <button type="button" onClick={() => wyslij({ typ: 'WIDOK', widok: { zoom: 1, x: 0, y: 0 } })}>Dopasuj do okna</button>
       {[100, 150, 200, 400].map((zoom) => <button type="button" key={zoom} onClick={() => wyslij({ typ: 'WIDOK', widok: { ...dane.widok, zoom: zoom / 100 } })}>{zoom}%</button>)}
       <label>Powiększenie<input type="range" min="50" max="400" step="1" value={dane.widok.zoom * 100} onChange={(zdarzenie) => wyslij({ typ: 'WIDOK', widok: { ...dane.widok, zoom: Number(zdarzenie.target.value) / 100 } })} /></label>
     </div>
     <div className="poprawiacz-prezentacji__akcje">
-      <button type="button" disabled={!dane.indeksSlajdu} onClick={() => wyslij({ typ: 'SLAJD', indeks: dane.indeksSlajdu - 1 })}>‹ poprzedni</button>
+      <button type="button" disabled={poprzedniWidoczny === null} onClick={() => poprzedniWidoczny !== null && wyslij({ typ: 'SLAJD', indeks: poprzedniWidoczny })}>‹ poprzedni</button>
       <label>Slajd<input aria-label="Numer slajdu" type="number" inputMode="numeric" min="1" max={dane.model!.slajdy.length} value={dane.indeksSlajdu + 1} onChange={(zdarzenie) => { if (Number.isFinite(zdarzenie.target.valueAsNumber)) wyslij({ typ: 'SLAJD', indeks: zdarzenie.target.valueAsNumber - 1 }) }} /></label>
       <span aria-live="polite">/ {dane.model!.slajdy.length}</span>
-      <button type="button" disabled={dane.indeksSlajdu === dane.model!.slajdy.length - 1} onClick={() => wyslij({ typ: 'SLAJD', indeks: dane.indeksSlajdu + 1 })}>następny ›</button>
+      <button type="button" disabled={nastepnyWidoczny === null} onClick={() => nastepnyWidoczny !== null && wyslij({ typ: 'SLAJD', indeks: nastepnyWidoczny })}>następny ›</button>
+      <label><input type="checkbox" checked={tylkoDoKontroli} onChange={(zdarzenie) => przelaczSkupienie(zdarzenie.target.checked)} />Tylko slajdy wymagające uwagi ({doKontroli.size} z {liczbaSlajdow})</label>
       <label><input type="checkbox" checked={kontury} onChange={(zdarzenie) => ustawKontury(zdarzenie.target.checked)} />Kontury obiektów</label>
       <label><input type="checkbox" checked={problemyWidoczne} onChange={(zdarzenie) => ustawProblemyWidoczne(zdarzenie.target.checked)} />Podświetl problemy</label>
       <label><input type="checkbox" checked={marginesy} onChange={(zdarzenie) => ustawMarginesy(zdarzenie.target.checked)} />Bezpieczne marginesy</label>
@@ -185,6 +247,7 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       {dane.tryb === 'ROBOCZY' && <label><input type="checkbox" checked={czyWiele} onChange={(zdarzenie) => ustawCzyWiele(zdarzenie.target.checked)} />Zaznaczanie wielu obiektów</label>}
     </div>
     {blad && <p role="alert">{blad}</p>}
+    {tylkoDoKontroli && !doKontroli.size && <p role="status">Żaden slajd nie wymaga uwagi — ukryto wszystkie poprawne slajdy.</p>}
     <p role="status">{czyPorownanie ? czyWiernePorownanie ? 'Obie wersje: render PDF.' : 'Obie wersje: podgląd strukturalny — wygląd uproszczony. Wczytaj PDF obu wersji do dokładnej inspekcji.' : aktualnyPdf ? `Podgląd PDF aktualnej wersji${aktualnyPdf.silnik ? ` (${aktualnyPdf.silnik})` : ''}.` : 'Podgląd strukturalny: uproszczony widok tekstów, obrazów, efektów i wzorców.'} {renderowanie ? 'Przetwarzanie…' : ''}</p>
     {celRenderu && automatycznyRender?.model === celRenderu && (automatycznyRender.blad
       ? <p role="alert">{automatycznyRender.blad} Ponów renderowanie lub wczytaj PDF w sekcji „Renderowanie podglądu”.</p>
@@ -218,10 +281,10 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
     </div>}
     {czyPorownanie && wynikPikseli?.rewizja === dane.rewizja && wynikPikseli?.pdfOryginalu === oryginalnyPdf?.klucz && wynikPikseli?.pdfAktualny === aktualnyPdf?.klucz && wynikPikseli?.numer === slajd.numer && <p role="status">{wynikPikseli.opis}</p>}
     <div className={`prezentacja-workspace${dane.tryb === 'ROBOCZY' ? ' prezentacja-workspace--roboczy' : ''}`} style={{ '--szerokosc-miniatur': `${szerokoscMiniatur}px`, '--szerokosc-wlasciwosci': `${szerokoscWlasciwosci}px` } as CSSProperties}>
-      {dane.tryb === 'ROBOCZY' && <nav className="prezentacja-miniatury" aria-label="Miniatury slajdów">
+      {dane.tryb === 'ROBOCZY' && <nav ref={miniatury} className="prezentacja-miniatury" aria-label="Miniatury slajdów">
         <label>Szerokość miniatur<input type="range" min="80" max="240" value={szerokoscMiniatur} onChange={(zdarzenie) => ustawSzerokoscMiniatur(Number(zdarzenie.target.value))} /></label>
-        {dane.model!.slajdy.map((pozycja, indeks) => <button type="button" key={pozycja.czesc} aria-current={indeks === dane.indeksSlajdu ? 'page' : undefined} onClick={() => wyslij({ typ: 'SLAJD', indeks })}>
-          Slajd {indeks + 1}{Math.abs(indeks - dane.indeksSlajdu) < 4 && <PodgladStrukturalny slajd={pozycja} problemy={[]} kontury={false} />}
+        {widoczne.map((indeks) => ({ pozycja: dane.model!.slajdy[indeks], indeks })).map(({ pozycja, indeks }) => <button type="button" key={pozycja.czesc} title={doKontroli.get(pozycja.numer)?.join('\n')} aria-current={indeks === dane.indeksSlajdu ? 'page' : undefined} onClick={() => wyslij({ typ: 'SLAJD', indeks })}>
+          Slajd {indeks + 1}<MiniaturaSlajdu slajd={pozycja} menedzer={menedzerMiniatur} czyBlisko={Math.abs(indeks - dane.indeksSlajdu) < 4} />
         </button>)}
       </nav>}
       <div className="prezentacja-scena" onPointerDown={(zdarzenie) => {
@@ -234,16 +297,17 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
         if (ruch) wyslij({ typ: 'WIDOK', widok: { ...dane.widok, x: ruch.poczatekX + (zdarzenie.clientX - ruch.x) / ruch.skala, y: ruch.poczatekY + (zdarzenie.clientY - ruch.y) / ruch.skala } })
       }} onPointerUp={() => { przesuwanie.current = null }} onPointerCancel={() => { przesuwanie.current = null }}>
         <div className={`prezentacja-porownanie${czyPorownanie && wariant === 'obok' ? ' prezentacja-porownanie--obok' : ''}`} style={{ transform: `translate(${dane.widok.x}px, ${dane.widok.y}px) scale(${dane.widok.zoom})` }}>
-          {czyPorownanie && oryginal && wariant === 'obok' ? <><div><strong>ORYGINAŁ</strong>{podglad(oryginal, true)}</div><div><strong>PO POPRAWKACH</strong>{podglad(slajd)}</div></> : czyPorownanie && oryginal ? <div className="prezentacja-nakladka">
+          {czyPorownanie && oryginal && wariant === 'obok' ? <><div><strong>ORYGINAŁ</strong>{podglad(oryginal, true)}</div><div><strong>PO POPRAWKACH</strong>{podglad(slajdPodgladu)}</div></> : czyPorownanie && oryginal ? <div className="prezentacja-nakladka">
             <strong>ORYGINAŁ / PO POPRAWKACH</strong>
-            {podglad(slajd)}
+            {podglad(slajdPodgladu)}
             <div className="prezentacja-nakladka__oryginal" style={{ opacity: wariant === 'przezroczystosc' ? procent / 100 : 1, clipPath: wariant === 'odslanianie' ? `inset(0 ${100 - procent}% 0 0)` : undefined }}>{podglad(oryginal, true)}</div>
-          </div> : podglad(slajd)}
+          </div> : podglad(slajdPodgladu)}
         </div>
       </div>
       {dane.tryb === 'ROBOCZY' && <div>
         <label>Szerokość właściwości<input type="range" min="200" max="420" value={szerokoscWlasciwosci} onChange={(zdarzenie) => ustawSzerokoscWlasciwosci(Number(zdarzenie.target.value))} /></label>
-        <WlasciwosciObiektu key={`${dane.rewizja}:${dane.indeksSlajdu}:${dane.zaznaczenie.join(',')}`} slajd={slajd} wybrane={wybrane} zmien={zmien} czyZajety={zajety} />
+        <WlasciwosciObiektu key={`${dane.indeksSlajdu}:${dane.zaznaczenie.join(',')}`} slajd={slajd} wybrane={wybrane} zmien={zmien} czyZajety={zajety}
+          szkic={szkic} zmienFragment={(id, indeks, tekst) => szkicTekstu.zmienFragment(id, indeks, tekst)} zatwierdzTekst={() => { void szkicTekstu.zatwierdz() }} kluczFormularza={dane.rewizjaStrukturalna} />
         <div className="prezentacja-lista-obiektow">{slajd.obiekty.map((obiekt) => <button type="button" key={obiekt.klucz} onClick={(zdarzenie) => { const id = tozsamoscObiektu(slajd, obiekt); if (id) wybierz(id, zdarzenie.ctrlKey || zdarzenie.shiftKey) }}>{obiekt.nazwa || obiekt.typ}{!czyEdytowalny(obiekt) && ' (tylko odczyt)'}</button>)}</div>
       </div>}
     </div>
@@ -265,7 +329,6 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
             if (zadanie === zadania.current.numer) odbierzRender({ model, ...wynik })
           })}>Renderuj PDF {etykieta}</button>}
         </div>)}
-        {[oryginalnyPdf, aktualnyPdf].flatMap((render) => render?.uwagi ?? []).map((uwaga, indeks) => <p key={indeks}>{uwaga}</p>)}
       </details>
       <details className="prezentacja-zmiany"><summary>WYKRYTE ZMIANY ({roznice.length})</summary>
         <label><input type="checkbox" checked={rozniceWidoczne} onChange={(zdarzenie) => ustawRozniceWidoczne(zdarzenie.target.checked)} />Podświetl różnice</label>
@@ -281,8 +344,11 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
           <p>Lokalizacja (EMU): {JSON.stringify((roznica.aktualny ?? roznica.oryginal)?.geometria)}</p>
           <label>Status<select disabled={roznica.typ === 'Niejednoznaczny'} value={roznica.typ === 'Niejednoznaczny' ? 'Niejednoznaczna' : statusy[`${dane.rewizja}:${roznica.id}`] ?? 'Wymaga kontroli'} onChange={(zdarzenie) => ustawStatusy({ ...statusy, [`${dane.rewizja}:${roznica.id}`]: zdarzenie.target.value })}>{['Zmiana poprawna', 'Wymaga kontroli', 'Problem', 'Niejednoznaczna'].map((status) => <option key={status}>{status}</option>)}</select></label>
           <button type="button" disabled={!roznica.tozsamosc || zajety} onClick={() => {
-            const cel = dane.model!.slajdy.find((pozycja) => pozycja.czesc === roznica.czesc)!
-            void wykonaj(async () => zapisz(await edytujSlajd(dane.model!, cel, [{ id: roznica.tozsamosc!, przywroc: true }], dane.oryginal?.slajdy.find((pozycja) => pozycja.czesc === cel.czesc), dane.oryginal ?? undefined), 'Przywrócenie obiektu'))
+            void wykonaj(async () => {
+              const aktualne = pobierzDane(), model = aktualne.model!
+              const cel = model.slajdy.find((pozycja) => pozycja.czesc === roznica.czesc)!
+              await zapisz(await edytujSlajd(model, cel, [{ id: roznica.tozsamosc!, przywroc: true }], aktualne.oryginal?.slajdy.find((pozycja) => pozycja.czesc === cel.czesc), aktualne.oryginal ?? undefined), 'Przywrócenie obiektu')
+            })
           }}>Przywróć obiekt</button>
         </article>)}</div>
       </details>
@@ -293,7 +359,7 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       </details>
       <div className="poprawiacz-prezentacji__akcje">
         <button type="button" disabled={!dane.zaznaczenie.length || zajety} onClick={() => zmien(dane.zaznaczenie.map((id) => ({ id, przywroc: true })), 'Przywrócenie obiektów')}>Przywróć zaznaczone</button>
-        <button type="button" disabled={!oryginal || zajety} onClick={() => void wykonaj(async () => zapisz(await zapiszZmianyPptx(dane.model!, new Map([[slajd.czesc, oryginal!.dokument]])), 'Przywrócenie slajdu'))}>Przywróć slajd</button>
+        <button type="button" disabled={!oryginal || zajety} onClick={() => void wykonaj(async () => zapisz(await zapiszZmianyPptx(pobierzDane().model!, new Map([[slajd.czesc, oryginal!.dokument]])), 'Przywrócenie slajdu'))}>Przywróć slajd</button>
       </div>
       <p className="narzedzia__opis">Przywracanie slajdu obejmuje jego obiekty; wspólne wymiary prezentacji pozostają aktualne.</p>
       {uwagi.length > 0 && <details><summary>Problemy układu ({uwagi.length})</summary>{uwagi.map((uwaga, indeks) => <p key={indeks}>{uwaga.opis}</p>)}</details>}

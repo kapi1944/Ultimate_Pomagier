@@ -1,12 +1,18 @@
 import type { ObiektSlajdu, SlajdPptx } from './pptx/modelPptx'
-import { potomkowieXml } from './pptx/xmlPptx'
 import { czyEdytowalny, type ZmianaObiektu } from './operacje/edycjaPrezentacji'
 import { tozsamoscObiektu } from './operacje/porownaniePrezentacji'
+import { fragmentyObiektu, type SzkicTekstu } from './operacje/szkicTekstu'
 
-export default function WlasciwosciObiektu({ slajd, wybrane, zmien, czyZajety }: {
+export default function WlasciwosciObiektu({ slajd, wybrane, zmien, czyZajety, szkic, zmienFragment, zatwierdzTekst, kluczFormularza }: {
   slajd: SlajdPptx; wybrane: ObiektSlajdu[]; zmien: (zmiany: ZmianaObiektu[], nazwa: string) => void; czyZajety: boolean
+  /** Szkic tekstu jest widoczny na slajdzie od razu; zapis do modelu następuje po chwili przerwy lub po opuszczeniu pola. */
+  szkic: SzkicTekstu; zmienFragment: (id: string, indeks: number, tekst: string) => void; zatwierdzTekst: () => void
+  /** Zmienia się przy zmianach strukturalnych, ale nie przy zapisie samego tekstu — pola nie tracą wtedy fokusu ani wpisanych wartości. */
+  kluczFormularza: number
 }) {
   const pierwszy = wybrane[0]
+  const idPierwszego = pierwszy ? tozsamoscObiektu(slajd, pierwszy) : null
+  const fragmenty = pierwszy && idPierwszego ? szkic[idPierwszego] ?? fragmentyObiektu(pierwszy) : []
   const bezpieczne = wybrane.filter(czyEdytowalny)
   const geometria = pierwszy?.geometria
   return <aside className="prezentacja-wlasciwosci" aria-label="Właściwości obiektów">
@@ -19,17 +25,16 @@ export default function WlasciwosciObiektu({ slajd, wybrane, zmien, czyZajety }:
       {geometria && <p>Pozycja: {(geometria.x / 360000).toFixed(2)}, {(geometria.y / 360000).toFixed(2)} cm. Rozmiar: {(geometria.cx / 360000).toFixed(2)} × {(geometria.cy / 360000).toFixed(2)} cm.</p>}
       {pierwszy.tabela && <p>Tabela: {pierwszy.tabela.wiersze} wierszy, {pierwszy.tabela.kolumny} kolumn.</p>}
     </div>}
-    {pierwszy && geometria && czyEdytowalny(pierwszy) && <form key={`${slajd.czesc}:${pierwszy.klucz}`} onSubmit={(zdarzenie) => {
+    {pierwszy && idPierwszego && geometria && czyEdytowalny(pierwszy) && fragmenty.map((tekst, indeks) => <label key={`${slajd.czesc}:${pierwszy.klucz}:${indeks}`}>Fragment tekstu {indeks + 1}
+      <textarea aria-label={`Fragment tekstu ${indeks + 1}`} value={tekst} onChange={(zdarzenie) => zmienFragment(idPierwszego, indeks, zdarzenie.target.value)} onBlur={zatwierdzTekst} />
+    </label>)}
+    {pierwszy && geometria && czyEdytowalny(pierwszy) && <form key={`${slajd.czesc}:${pierwszy.klucz}:${kluczFormularza}`} onSubmit={(zdarzenie) => {
       zdarzenie.preventDefault()
       const pola = new FormData(zdarzenie.currentTarget)
       const id = tozsamoscObiektu(slajd, pierwszy)!
       const zmiany: ZmianaObiektu[] = []
       const nowa = { x: Number(pola.get('x')) * 360000, y: Number(pola.get('y')) * 360000, cx: Number(pola.get('cx')) * 360000, cy: Number(pola.get('cy')) * 360000 }
       if (Object.entries(nowa).some(([pole, wartosc]) => Math.abs(wartosc - geometria[pole as keyof typeof geometria]) > 2)) zmiany.push({ id, geometria: nowa })
-      potomkowieXml(pierwszy.element, 't').forEach((fragment, indeks) => {
-        const tekst = String(pola.get(`tekst${indeks}`) ?? '')
-        if (tekst !== fragment.textContent) zmiany.push({ id, fragment: { indeks, tekst } })
-      })
       const czcionka = String(pola.get('czcionka') ?? '').trim()
       const rozmiar = String(pola.get('rozmiar') ?? '')
       const kolor = String(pola.get('kolor') ?? '').trim()
@@ -42,12 +47,12 @@ export default function WlasciwosciObiektu({ slajd, wybrane, zmien, czyZajety }:
           odstep: odstep ? Number(odstep) : undefined })
       }
       if (zmiany.length) zmien(zmiany, 'Edycja właściwości')
+      else zatwierdzTekst()
     }}>
       <fieldset disabled={czyZajety}>
         <legend>Geometria pierwszego obiektu (cm)</legend>
         {(['x', 'y', 'cx', 'cy'] as const).map((pole) => <label key={pole}>{({ x: 'X', y: 'Y', cx: 'Szerokość', cy: 'Wysokość' })[pole]}<input name={pole} type="number" step="any" required defaultValue={geometria[pole] / 360000} /></label>)}
       </fieldset>
-      {potomkowieXml(pierwszy.element, 't').map((fragment, indeks) => <label key={indeks}>Fragment tekstu {indeks + 1}<textarea aria-label={`Fragment tekstu ${indeks + 1}`} name={`tekst${indeks}`} defaultValue={fragment.textContent ?? ''} /></label>)}
       <fieldset disabled={czyZajety}>
         <legend>Formatowanie zaznaczonych pól (puste = zachowaj)</legend>
         <label>Czcionka<input name="czcionka" placeholder="Oryginalne czcionki" /></label>
