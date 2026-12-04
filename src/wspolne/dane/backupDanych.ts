@@ -43,6 +43,8 @@ const kluczeProgramow = ['ultimate-pomagier-program-szkolenia-roboczy', 'ultimat
 const kluczePulpitu = ['ultimatePomagier.pulpit.v1']
 const kluczeKartotek = ['ultimatePomagier.uzytkownicy.v1', 'ultimate-pomagier.kartoteki.trenerzy', 'ultimate-pomagier.kartoteki.klienci', 'ultimate-pomagier.kartoteki.lokalizacje', 'ultimate-pomagier.kartoteki.szablony-dokumentow']
 const kluczeUstawien = ['ultimatePomagier.ustawieniaAplikacji.v1', 'ultimatePomagier.menuPrzypiete', 'ultimatePomagier.menuWysuwanieZKrawedzi', 'ultimatePomagier.panelJakosciPrzypiety', 'ultimatePomagier.panelJakosciWysuwanieZKrawedzi', 'ultimate-pomagier.dyplomy.panel-ustawien-przypiety', 'ultimate-pomagier.dyplomy.panel-ustawien-wysuwanie', 'ultimate-pomagier-aktywny-widok']
+const sekcjePelnegoBackupu = ['DOKUMENTY', 'SZCZEGOLY_ORGANIZACYJNE', 'PROGRAMY', 'PULPIT_I_ZADANIA', 'KARTOTEKI', 'USTAWIENIA'] as const
+const sekcjaPozostalychDanychProfilu = 'POZOSTALE_DANE_PROFILU'
 
 function unikalne(wartosci: string[]) { return [...new Set(wartosci)] }
 function wszystkieKluczeStorage() { const klucze: string[] = []; for (let indeks = 0; indeks < localStorage.length; indeks += 1) { const klucz = localStorage.key(indeks); if (klucz) klucze.push(klucz) } return klucze }
@@ -90,7 +92,7 @@ function scalStanRejestruProgramow(aktualny: StanRejestruDokumentow, zBackupu: S
 
 export function utworzBackup(kategorie: KategoriaBackupu[] = ['WSZYSTKO'], czyPotwierdzonyPrzezUzytkownika = false): BackupDanych {
   const czyPelny = kategorie.includes('WSZYSTKO')
-  const wybrane: KategoriaBackupu[] = czyPelny ? ['DOKUMENTY', 'SZCZEGOLY_ORGANIZACYJNE', 'PROGRAMY', 'PULPIT_I_ZADANIA', 'KARTOTEKI', 'USTAWIENIA'] : unikalne(kategorie) as KategoriaBackupu[]
+  const wybrane = czyPelny ? sekcjePelnegoBackupu : unikalne(kategorie) as KategoriaBackupu[]
   const dane: Record<string, string> = {}
   const sekcje: Record<string, string[]> = {}
   const liczba: Record<string, number> = {}
@@ -106,6 +108,14 @@ export function utworzBackup(kategorie: KategoriaBackupu[] = ['WSZYSTKO'], czyPo
       liczba[nazwaSekcji(kategoria)] += rejestrProgramow.dokumenty.length
     }
   })
+  if (czyPelny) {
+    const pozostaleKlucze = pobierzKluczeKategorii('WSZYSTKO').filter((klucz) => !Object.hasOwn(dane, klucz) && localStorage.getItem(klucz) !== null)
+    pozostaleKlucze.forEach((klucz) => { dane[klucz] = localStorage.getItem(klucz)! })
+    if (pozostaleKlucze.length) {
+      sekcje[sekcjaPozostalychDanychProfilu] = pozostaleKlucze
+      liczba[sekcjaPozostalychDanychProfilu] = pozostaleKlucze.reduce((suma, klucz) => suma + liczbaRekordow(dane[klucz]), 0)
+    }
+  }
   const backup: BackupDanych = { manifest: { wersjaFormatu: wersjaFormatuBackupu, utworzono: new Date().toISOString(), wersjaAplikacji: informacjeOWersji.wersja, sekcje, liczbaRekordow: liczba, schematy: { rejestrDokumentow: 3, backup: wersjaFormatuBackupu }, sumaKontrolna: sumaKontrolna(dane) }, dane }
   if (czyPelny && czyPotwierdzonyPrzezUzytkownika) localStorage.setItem(kluczOstatniegoPelnegoBackupu, backup.manifest.utworzono)
   return backup
@@ -162,10 +172,13 @@ function kluczeDoOdtworzenia(backup: BackupDanych, kategorie: KategoriaBackupu[]
 export function przywrocBackup(backup: BackupDanych, kategorie: KategoriaBackupu[] = ['WSZYSTKO']) {
   const sprawdzenie = sprawdzBackup(serializujBackup(backup)); if (!sprawdzenie.poprawny) throw new Error(sprawdzenie.blad ?? 'Niepoprawny backup.')
   const kopiaPrzedRestore = utworzKopieLokalnaPrzedOperacja('PRZED_OPERACJA', kategorie)
-  const czyPrzywrocicRejestrProgramow = kategorie.includes('PROGRAMY') && typeof backup.dane[kluczBackupuRejestruProgramow] === 'string'
+  const wybraneKategorie = kategorie.includes('WSZYSTKO') ? sekcjePelnegoBackupu : kategorie
+  const kategorieDoZastapienia = wybraneKategorie.filter((kategoria) => Object.hasOwn(backup.manifest.sekcje, nazwaSekcji(kategoria)))
+  const czyPrzywrocicRejestrProgramow = kategorieDoZastapienia.includes('PROGRAMY') && typeof backup.dane[kluczBackupuRejestruProgramow] === 'string'
   const klucze = kluczeDoOdtworzenia(backup, kategorie).filter((klucz) => klucz !== kluczBackupuRejestruProgramow)
   if (!klucze.length && !czyPrzywrocicRejestrProgramow) throw new Error('Wybrany backup nie zawiera wskazanej sekcji do przywrócenia.')
-  const kluczeDoUsuniecia = unikalne(kategorie.flatMap((kategoria) => pobierzKluczeKategorii(kategoria)))
+  // Starszy pełny backup mógł nie obejmować kluczy spoza stałych sekcji.
+  const kluczeDoUsuniecia = unikalne(kategorieDoZastapienia.flatMap(pobierzKluczeKategorii))
   const kluczeTransakcji = unikalne([...klucze, ...kluczeDoUsuniecia, ...(czyPrzywrocicRejestrProgramow ? [kluczRejestruDokumentow] : [])])
   const stanPrzed: Record<string, string | null> = Object.fromEntries(kluczeTransakcji.map((klucz) => [klucz, localStorage.getItem(klucz)]))
   try {

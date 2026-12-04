@@ -91,6 +91,49 @@ test('restore pełny i częściowy tworzy kopię przed zmianą oraz weryfikuje w
   assert.equal(magazyn.get('ultimatePomagier.ustawieniaAplikacji.v1'), JSON.stringify({ kontrast: 'niski' }))
 })
 
+test('pełna kopia i kopia ochronna zachowują dane modułu magazynowego', () => {
+  magazyn.clear(); ustawDane()
+  const kluczMagazynu = 'ultimatePomagier.zakupy.lokalizacje.v1'
+  const zapis = JSON.stringify({ produkty: [{ id: 'produkt-testowy' }] })
+  magazyn.set(kluczMagazynu, zapis)
+  const kopia = utworzBackup()
+  assert.equal(kopia.dane[kluczMagazynu], zapis)
+  assert.equal(utworzBackup(['DOKUMENTY']).dane[kluczMagazynu], undefined)
+
+  magazyn.clear()
+  const wynik = przywrocBackup(kopia)
+  assert.ok(wynik.przywroconeKlucze.includes(kluczMagazynu))
+  assert.equal(magazyn.get(kluczMagazynu), zapis)
+
+  const zapisPrzedPowtorka = JSON.stringify({ produkty: [{ id: 'nowszy-produkt-testowy' }] })
+  magazyn.set(kluczMagazynu, zapisPrzedPowtorka)
+  const { kopiaPrzedRestore } = przywrocBackup(kopia)
+  assert.equal(kopiaPrzedRestore.backup.dane[kluczMagazynu], zapisPrzedPowtorka)
+})
+
+test('starsza pełna kopia zachowuje dane docelowego modułu pominięte w archiwum', () => {
+  magazyn.clear(); ustawDane()
+  const starszaKopia = utworzBackup()
+  const kluczMagazynu = 'ultimatePomagier.zakupy.lokalizacje.v1'
+  const zapis = JSON.stringify({ produkty: [{ id: 'produkt-lokalny' }] })
+  magazyn.set(kluczMagazynu, zapis)
+  assert.equal(starszaKopia.dane[kluczMagazynu], undefined)
+
+  przywrocBackup(starszaKopia)
+  assert.equal(magazyn.get(kluczMagazynu), zapis)
+})
+
+test('przywrócenie całej częściowej kopii zachowuje sekcje, których w niej nie ma', () => {
+  magazyn.clear(); ustawDane()
+  const kopiaDokumentow = utworzBackup(['DOKUMENTY'])
+  const kluczUstawien = 'ultimatePomagier.ustawieniaAplikacji.v1'
+  const ustawienia = JSON.stringify({ kontrast: 'niski' })
+  magazyn.set(kluczUstawien, ustawienia)
+
+  przywrocBackup(kopiaDokumentow)
+  assert.equal(magazyn.get(kluczUstawien), ustawienia)
+})
+
 test('częściowy backup PROGRAMY zawiera tylko programy ze wspólnego rejestru i restore chroni inne generatory', () => {
   magazyn.clear(); ustawDane()
   const program = utworzNowyDokument({
@@ -108,12 +151,13 @@ test('częściowy backup PROGRAMY zawiera tylko programy ze wspólnego rejestru 
 
   const zmienionyProgram = { ...program, tytul: 'Zmieniony program' }
   const nowaLista = { ...lista, tytul: 'Lista po imporcie' }
-  magazyn.set(kluczRejestruDokumentow, JSON.stringify({ wersja: 3, dokumenty: [zmienionyProgram, nowaLista], kopieRobocze: [], autosave: [], historia: [], migracje: [] }))
-  przywrocBackup(backup, ['PROGRAMY'])
-
-  const odtworzony = pobierzStanRejestruDokumentow()
-  assert.equal(odtworzony.dokumenty.find((dokument) => dokument.id === 'program-1')?.tytul, 'Program z backupu')
-  assert.equal(odtworzony.dokumenty.find((dokument) => dokument.id === 'lista-1')?.tytul, 'Lista po imporcie')
+  for (const zakres of [['PROGRAMY'], ['WSZYSTKO']] as const) {
+    magazyn.set(kluczRejestruDokumentow, JSON.stringify({ wersja: 3, dokumenty: [zmienionyProgram, nowaLista], kopieRobocze: [], autosave: [], historia: [], migracje: [] }))
+    przywrocBackup(backup, [...zakres])
+    const odtworzony = pobierzStanRejestruDokumentow()
+    assert.equal(odtworzony.dokumenty.find((dokument) => dokument.id === 'program-1')?.tytul, 'Program z backupu')
+    assert.equal(odtworzony.dokumenty.find((dokument) => dokument.id === 'lista-1')?.tytul, 'Lista po imporcie')
+  }
 })
 
 test('błąd restore przywraca pełny poprzedni stan transakcyjny', () => {
