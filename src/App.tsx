@@ -3,6 +3,7 @@ import UkladAplikacji from './aplikacja/layout/UkladAplikacji'
 import { DostawcaUzytkownika } from './aplikacja/logowanie/KontekstUzytkownika'
 import PanelLogowania from './aplikacja/logowanie/PanelLogowania'
 import { useKontekstUzytkownika } from './aplikacja/logowanie/useKontekstUzytkownika'
+import PodpowiedzTrwaloscDanych from './aplikacja/PodpowiedzTrwaloscDanych'
 import EkranInicjalizacji from './aplikacja/logowanie/EkranInicjalizacji'
 
 function ZawartoscAplikacji() {
@@ -12,5 +13,5 @@ function ZawartoscAplikacji() {
 }
 
 export default function App() {
-  return <OchronaKartotekiUzytkownikow><DostawcaUzytkownika><ZawartoscAplikacji /></DostawcaUzytkownika></OchronaKartotekiUzytkownikow>
+  return <OchronaKartotekiUzytkownikow><DostawcaUzytkownika><PodpowiedzTrwaloscDanych /><ZawartoscAplikacji /></DostawcaUzytkownika></OchronaKartotekiUzytkownikow>
 }

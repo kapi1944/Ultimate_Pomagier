@@ -445,6 +445,14 @@
       ],
       "wspoldzieloneZ": []
     },
+    "src/aplikacja/PodpowiedzTrwaloscDanych.tsx": {
+      "zadanie": "V4-02",
+      "powierzchnie": [
+        "aside className=\"podpowiedz-trwalosci\" role=\"status\" aria-label=\"Ochrona danych w Safari\""
+      ],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
     "src/aplikacja/layout/UkladAplikacji.tsx": {
       "zadanie": "V4-02",
       "powierzchnie": [
