@@ -90,3 +90,19 @@ export function przypiszProduktDoLokalizacji(dane: DaneMagazynowe, lokalizacje: 
   if (!cel) stany.push({ ...odwolanie, id: crypto.randomUUID(), lokalizacjaId: operacja.lokalizacjaId, ilosc: operacja.ilosc })
   return normalizujDaneMagazynowe({ ...dane, stanyWLokalizacjach: stany, ruchyMagazynowe: [...dane.ruchyMagazynowe, { ...odwolanie, id: crypto.randomUUID(), rodzaj: operacja.zrodloId ? 'PRZESUNIECIE' : 'PRZYJECIE', lokalizacjaZrodlowaId: operacja.zrodloId, lokalizacjaDocelowaId: operacja.lokalizacjaId, ilosc: operacja.ilosc, wykonano: new Date().toISOString(), wykonanePrzezId: uzytkownikId }] }, lokalizacje)
 }
+
+// Księga ruchów musi tłumaczyć każdą zmianę stanu: różnica stanów = suma efektów NOWYCH ruchów.
+// Efekt ruchu: lokalizacja źródłowa −ilość, docelowa +ilość (przyjęcie, wydanie, przesunięcie i korekta).
+export function czyStanyZgodneZRuchami(przed: DaneMagazynowe, po: DaneMagazynowe) {
+  const klucz = (pozycja: { produktId: string; wariantProduktuId?: string; egzemplarzProduktuId?: string; lokalizacjaId?: string }) =>
+    JSON.stringify([pozycja.produktId, pozycja.wariantProduktuId, pozycja.egzemplarzProduktuId, pozycja.lokalizacjaId])
+  const roznice = new Map<string, number>()
+  const dodaj = (nazwa: string, wartosc: number) => roznice.set(nazwa, (roznice.get(nazwa) ?? 0) + wartosc)
+  for (const stan of po.stanyWLokalizacjach) dodaj(klucz(stan), stan.ilosc)
+  for (const stan of przed.stanyWLokalizacjach) dodaj(klucz(stan), -stan.ilosc)
+  for (const ruch of po.ruchyMagazynowe.slice(przed.ruchyMagazynowe.length)) {
+    if (ruch.lokalizacjaZrodlowaId) dodaj(klucz({ ...ruch, lokalizacjaId: ruch.lokalizacjaZrodlowaId }), ruch.ilosc)
+    if (ruch.lokalizacjaDocelowaId) dodaj(klucz({ ...ruch, lokalizacjaId: ruch.lokalizacjaDocelowaId }), -ruch.ilosc)
+  }
+  return [...roznice.values()].every((wartosc) => Math.abs(wartosc) < 1e-9)
+}
