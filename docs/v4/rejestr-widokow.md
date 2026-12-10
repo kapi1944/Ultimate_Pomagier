@@ -112,6 +112,7 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | Plik powierzchni | Właściciel kodu | Współdzielony z | Udział w ukończonych etapach | Liczba sygnatur |
 | --- | --- | --- | --- | --- |
 | `src/App.tsx` | V4-02 | — | — | 0 |
+| `src/aplikacja/PodpowiedzTrwaloscDanych.tsx` | V4-02 | — | — | 1 |
 | `src/aplikacja/desktop/PanelAktualizacji.tsx` | V4-22 | V4-02 | — | 2 |
 | `src/aplikacja/wyszukiwanie/WyszukiwarkaGlobalna.tsx` | V4-02 | — | V4-02 | 0 |
 | `src/aplikacja/layout/NaglowekAplikacji.tsx` | V4-02 | — | V4-02 | 1 |
