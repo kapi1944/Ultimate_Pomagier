@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PanelAktualizacji from '../desktop/PanelAktualizacji'
 import { useKontekstUzytkownika } from '../logowanie/useKontekstUzytkownika'
 import { pobierzIdRozwijalnychPozycji } from '../menu/pozycjeMenu'
 import {
@@ -425,6 +426,7 @@ export default function WidokUstawien() {
       </nav>
 
       {aktywnaZakladka === 'OGOLNE' && <>
+        <PanelAktualizacji />
         <section className="ustawienia__karta">
           <h2>Menu boczne</h2>
 
