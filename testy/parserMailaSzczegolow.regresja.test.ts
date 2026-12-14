@@ -7,7 +7,7 @@ import { oczyscWartoscKontaktowa, parsujMailaSzczegolow } from '../src/moduly/za
 import { przygotujMapowanieImportuMaila } from '../src/moduly/zamkniete/szczegoly_organizacyjne/uslugi/mapowanieImportuMaila.ts'
 import { poczatkowaGrupa, poczatkoweDaneFormularza } from '../src/moduly/zamkniete/szczegoly_organizacyjne/danePoczatkowe.ts'
 import { daneStartoweUzytkownikow } from '../src/kartoteki/uzytkownicy/daneUzytkownikow.ts'
-import { normalizujTrescMaila, znajdzSekcjeMaila, parsujKwoteMaila } from '../src/moduly/zamkniete/szczegoly_organizacyjne/uslugi/analizaTresciMaila.ts'
+import { normalizujTrescMaila, znajdzSekcjeMaila, parsujKwoteMaila, parsujLiczbeUczestnikowZPrzyblizeniem, opiszHarmonogramDnia } from '../src/moduly/zamkniete/szczegoly_organizacyjne/uslugi/analizaTresciMaila.ts'
 
 const tytul = 'Wartościowanie stanowisk pracy'
 const tematZMetadanymi = `08.10.2026 szczegóły organizacyjne Urząd Miejski w Gdańsku, „${tytul}”, Kościerzyna, Potok`
@@ -421,7 +421,10 @@ test('mail o strukturze wiadomości Dawida Chyły: pięć dyspozycji i odbiorca,
   assert.equal(wynik.pierwszaGrupa.liczbaUczestnikow, 30)
   assert.equal(wynik.pierwszaGrupa.cenaNetto, 6500)
   assert.equal(wynik.pierwszaGrupa.formaSzkolenia, 'Stacjonarne')
-  assert.equal(wynik.daneFormularza.uwagi, undefined)
+  // Decyzja użytkownika: przy ankietach i listach w druku przypomnienie o oryginałach trafia do uwag dla trenera. Dane hotelu nadal nie wchodzą do formularza.
+  assert.deepEqual(Object.keys(wynik.daneFormularza.uwagi ?? {}), ['dlaTrenera'])
+  assert.match(wynik.daneFormularza.uwagi?.dlaTrenera ?? '', /oryginałów ankiet/)
+  assert.doesNotMatch(wynik.daneFormularza.uwagi?.dlaTrenera ?? '', /hotel|nocleg/i)
   assert.ok(!wynik.polaNiepewne.some((pole) => /dyspozycje|odbiorcaPaczki/.test(pole)))
 })
 
@@ -618,7 +621,8 @@ test('referencyjna wiadomość V4 mapuje 11 oczekiwanych danych i rozdziela role
   assert.equal(wynik.daneFormularza.odbiorcaPaczki?.ulica, 'Dostawcza')
   assert.equal(wynik.daneFormularza.odbiorcaPaczki?.miasto, 'Kraków')
   assert.equal(wynik.daneFormularza.dyspozycjeMaterialowe?.listaObecnosci?.sposobPrzygotowania, 'drukuje_klient')
-  assert.deepEqual(wynik.polaNiepewne, ['grupy.0.rodzajGodzin'])
+  // Pozycje pakietu, których mail nie wymienia (program, karta informacyjna, testy), czekają na potwierdzenie.
+  assert.deepEqual(wynik.polaNiepewne, ['grupy.0.rodzajGodzin', 'dokumentacja.program', 'dokumentacja.kartaInformacyjna', 'dokumentacja.projektTesty'])
 })
 
 for (const prefiks of ['dr', 'mgr', 'prof.', 'dr hab.', 'inż.', 'prof. dr hab. inż.']) {
@@ -683,7 +687,7 @@ test('konflikt dat pokazuje oba źródła, a daty hotelu, nagłówka i programu 
   const wynik = parsujMailaSzczegolow(mailReferencyjny.replace('Data: 28-29.10.2026 r.', 'Data: 29-30.10.2026 r.'), kartotekiReferencyjne)
   assert.equal(wynik.pierwszaGrupa.dataOd, '2026-10-29')
   assert.equal(wynik.pierwszaGrupa.dataDo, '2026-10-30')
-  assert.deepEqual(wynik.polaNiepewne, ['grupy.0.dataOd', 'grupy.0.dataDo', 'grupy.0.rodzajGodzin'])
+  assert.deepEqual(wynik.polaNiepewne, ['grupy.0.dataOd', 'grupy.0.dataDo', 'grupy.0.rodzajGodzin', 'dokumentacja.program', 'dokumentacja.kartaInformacyjna', 'dokumentacja.projektTesty'])
   assert.match(wynik.ostrzezenia?.join(' ') ?? '', /temat 2026-10-28 – 2026-10-29; treść 2026-10-29 – 2026-10-30/)
 })
 
@@ -935,3 +939,121 @@ for (const [opis, formatuj] of [
   assert.equal(wynik.daneFormularza.wysylkaNaSiedzibeOdbiorcy, true)
  })
 }
+
+// Rzeczywiste maile od opiekuna (zanonimizowane): szkolenie stacjonarne z drukiem oraz szkolenie online.
+const mailDomDevelopment = readFileSync(new URL('./fixtures/mailDomDevelopmentStacjonarny.txt', import.meta.url), 'utf8')
+const mailKssOnline = readFileSync(new URL('./fixtures/mailKssOnline.txt', import.meta.url), 'utf8')
+const kartotekiOpiekunow = { opiekunowie: daneStartoweUzytkownikow }
+
+test('mail stacjonarny z drukiem: dyspozycje trafiają do przełączników Druk/Online, a pozostałe pozycje są niepewne', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.deepEqual(wynik.daneFormularza.dokumentacja, { listaObecnosci: true, ankiety: true, certyfikaty: true, materialyDodatkowe: true, podreczniki: true })
+  for (const pole of ['program', 'kartaInformacyjna', 'projektTesty']) assert.ok(wynik.polaNiepewne.includes(`dokumentacja.${pole}`), pole)
+})
+
+test('mail stacjonarny: linia „Data” po ramce dla trenera daje pewny termin', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.equal(wynik.pierwszaGrupa.dataOd, '2026-12-17')
+  assert.equal(wynik.pierwszaGrupa.dataDo, '2026-12-17')
+  assert.ok(!wynik.polaNiepewne.includes('grupy.0.dataOd'))
+  assert.ok(!wynik.polaNiepewne.includes('grupy.0.dataDo'))
+})
+
+test('mail stacjonarny: miejsce bez zdania o serwisie kawowym, które trafia do uwag dodatkowych', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.equal(wynik.pierwszaGrupa.miejsce, 'Zamek Topacz, ul. Templariuszy 1, 55-040 Ślęza')
+  assert.equal(wynik.daneFormularza.dodatkoweWymogi?.uwagiDodatkowe, 'Serwis kawowy oraz lunch zapewnia Zamawiający.')
+})
+
+test('mail stacjonarny: telefon nabywcy bez doklejonego adresu e-mail', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.equal(wynik.daneFormularza.nabywca?.telefon, '600 100 200')
+  assert.equal(wynik.daneFormularza.nabywca?.email, 'anna.testowa@example.com')
+  assert.ok(!wynik.polaNiepewne.includes('nabywca.telefon'))
+})
+
+test('mail stacjonarny: odbiorca paczki ma nazwę firmy bez osoby kontaktowej', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.equal(wynik.daneFormularza.odbiorcaPaczki?.nazwaFirmy, 'Dom Development Wrocław Sp. Z o.o.')
+  assert.equal(wynik.daneFormularza.odbiorcaPaczki?.imieNazwisko, 'Anna Testowa')
+  assert.equal(wynik.daneFormularza.wysylkaNaSiedzibeOdbiorcy, true)
+})
+
+test('mail stacjonarny: płatność przed szkoleniem daje 0 dni i notatkę dla opiekuna, a ramka o oryginałach trafia do uwag trenera', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.equal(wynik.pierwszaGrupa.terminPlatnosci, 0)
+  assert.ok(!wynik.polaNiepewne.includes('grupy.0.terminPlatnosci'))
+  assert.match(wynik.daneFormularza.uwagi?.opiekuna ?? '', /PROFORMA/)
+  assert.match(wynik.daneFormularza.uwagi?.dlaTrenera ?? '', /oryginałów ankiet/)
+})
+
+test('mail stacjonarny: harmonogram z przerwami trafia do opisu harmonogramu grupy', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.equal(wynik.pierwszaGrupa.nazwaNiestandardowychGodzin, '10:00–15:00; przerwy: 11:30 (15 min), 13:15 (15 min)')
+})
+
+test('mail stacjonarny: ogólna ramka o karach nie włącza kar w harmonogramie', () => {
+  const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
+  assert.equal(wynik.daneFormularza.dodatkoweWymogi?.karyWHarmonogramie, undefined)
+})
+
+test('mail online: forma, miejsce i platforma z linii „Szkolenie online na platformie”', () => {
+  const wynik = parsujMailaSzczegolow(mailKssOnline, kartotekiOpiekunow)
+  assert.equal(wynik.pierwszaGrupa.formaSzkolenia, 'Online')
+  assert.equal(wynik.pierwszaGrupa.miejsce, 'Online')
+  assert.equal(wynik.daneFormularza.dodatkoweWymogi?.uwagiDodatkowe, 'Platforma: MS TEAMS')
+})
+
+test('mail online: wszystkie materiały online wyłączają paczkę i nie wymagają jej adresu', () => {
+  const wynik = parsujMailaSzczegolow(mailKssOnline, kartotekiOpiekunow)
+  assert.deepEqual(wynik.daneFormularza.dokumentacja, { listaObecnosci: false, ankiety: false, certyfikaty: false, materialyDodatkowe: false, podreczniki: false })
+  assert.equal(wynik.daneFormularza.wysylkaPaczkiDotyczy, false)
+  assert.equal(wynik.daneFormularza.odbiorcaPaczki, undefined)
+  assert.ok(!wynik.polaNiepewne.some((pole) => pole.startsWith('odbiorcaPaczki.')))
+  assert.equal(wynik.daneFormularza.uwagi?.dlaTrenera, undefined)
+})
+
+test('mail online: „do 22 osób” daje 22 oznaczone jako ±22 do potwierdzenia', () => {
+  const wynik = parsujMailaSzczegolow(mailKssOnline, kartotekiOpiekunow)
+  assert.equal(wynik.pierwszaGrupa.liczbaUczestnikow, 22)
+  assert.ok(wynik.polaNiepewne.includes('grupy.0.liczbaUczestnikow'))
+  assert.ok(wynik.ostrzezenia?.some((komunikat) => komunikat.includes('±22')))
+})
+
+test('mail online: telefon samodzielnie w linii pod nazwiskiem i pewny dwudniowy termin', () => {
+  const wynik = parsujMailaSzczegolow(mailKssOnline, kartotekiOpiekunow)
+  assert.equal(wynik.daneFormularza.nabywca?.telefon, '600 100 300')
+  assert.equal(wynik.pierwszaGrupa.dataOd, '2026-12-17')
+  assert.equal(wynik.pierwszaGrupa.dataDo, '2026-12-18')
+  assert.ok(!wynik.polaNiepewne.includes('grupy.0.dataOd'))
+  assert.equal(wynik.pierwszaGrupa.nazwaNiestandardowychGodzin, '08:30–13:30; przerwy: 10:00 (15 min), 11:45 (15 min)')
+})
+
+test('import maila online przenosi przełączniki Druk/Online do formularza i ich status', () => {
+  const wynik = parsujMailaSzczegolow(mailKssOnline, kartotekiOpiekunow)
+  const mapowanie = przygotujMapowanieImportuMaila(wynik, poczatkoweDaneFormularza, [poczatkowaGrupa], {})
+  assert.equal(mapowanie.daneFormularza.dokumentacja?.listaObecnosci, false)
+  assert.equal(mapowanie.statusyPol['dokumentacja.listaObecnosci'], 'zaimportowane')
+  assert.equal(mapowanie.statusyPol['dokumentacja.program'], 'niepewne')
+})
+
+for (const [zapis, oczekiwane] of [
+  ['22 osoby', { liczba: 22 }],
+  ['do 22 osób', { liczba: 22, przyblizenie: 'maksimum' }],
+  ['maksymalnie 15', { liczba: 15, przyblizenie: 'maksimum' }],
+  ['minimum 22', { liczba: 22, przyblizenie: 'minimum' }],
+  ['od 22 osób', { liczba: 22, przyblizenie: 'minimum' }],
+  ['co najmniej 8 uczestników', { liczba: 8, przyblizenie: 'minimum' }],
+  ['od 10 do 20 osób', undefined],
+  ['kilka osób', undefined],
+] as const) {
+  test(`liczba uczestników z przybliżeniem: ${zapis}`, () => {
+    assert.deepEqual(parsujLiczbeUczestnikowZPrzyblizeniem(zapis), oczekiwane)
+  })
+}
+
+test('opis harmonogramu dnia wymaga godziny rozpoczęcia i zakończenia', () => {
+  assert.equal(opiszHarmonogramDnia(['Godz. 09:00 – rozpoczęcie szkolenia', 'Godz. 12:00 – przerwa obiadowa (30 minut)', 'Godz. 15:00 – zakończenie szkolenia', '', 'Program szkolenia:']), '09:00–15:00; przerwy: 12:00 (30 min)')
+  assert.equal(opiszHarmonogramDnia(['Godz. 09:00 – rozpoczęcie szkolenia', 'Godz. 12:00 – przerwa']), '')
+  assert.equal(opiszHarmonogramDnia([]), '')
+})

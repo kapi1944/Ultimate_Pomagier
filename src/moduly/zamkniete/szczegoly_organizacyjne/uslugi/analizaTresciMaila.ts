@@ -88,6 +88,47 @@ export function parsujLiczbeUczestnikow(wartosc: string) {
   return Number.isSafeInteger(liczba) && liczba > 0 ? liczba : undefined
 }
 
+export type PrzyblizenieLiczbyUczestnikow = 'maksimum' | 'minimum'
+
+// „do 22 osób” to górna granica (±22), a „minimum 22” i „od 22 osób” to dolna (22+). Liczba pozostaje liczbą,
+// a przybliżenie zwracamy osobno, żeby wywołujący mógł oznaczyć wartość jako wymagającą potwierdzenia.
+export function parsujLiczbeUczestnikowZPrzyblizeniem(wartosc: string): { liczba: number, przyblizenie?: PrzyblizenieLiczbyUczestnikow } | undefined {
+  const tekst = normalizujTekst(wartosc).trim()
+  const dokladna = parsujLiczbeUczestnikow(tekst)
+  if (dokladna !== undefined) return { liczba: dokladna }
+  const maksimum = tekst.match(/^(?:do|maks(?:ymalnie|\.)?|max\.?)\s+(.+)$/)
+  const minimum = tekst.match(/^(?:od|min(?:imum|\.)?|co najmniej|conajmniej)\s+(.+)$/)
+  const dopasowanie = maksimum ?? minimum
+  const liczba = dopasowanie ? parsujLiczbeUczestnikow(dopasowanie[1]) : undefined
+  return liczba === undefined ? undefined : { liczba, przyblizenie: maksimum ? 'maksimum' : 'minimum' }
+}
+
+// Zamienia blok „Godz. 10:00 – rozpoczęcie / Godz. 11:30 – przerwa kawowa (15 minut) / Godz. 15:00 – zakończenie”
+// na zwięzły opis „10:00–15:00; przerwy: 11:30 (15 min)”. Bez godziny rozpoczęcia i zakończenia zwraca pusty tekst.
+export function opiszHarmonogramDnia(wiersze: readonly string[]) {
+  let poczatek = ''
+  let koniec = ''
+  let czyWBlokuGodzin = false
+  const przerwy: string[] = []
+  for (const wiersz of wiersze) {
+    const dopasowanie = wiersz.trim().match(/^godz\.?\s*(\d{1,2}:\d{2})\s*[-–—]\s*(.+)$/i)
+    if (!dopasowanie) {
+      if (czyWBlokuGodzin && wiersz.trim()) break
+      continue
+    }
+    czyWBlokuGodzin = true
+    const opis = normalizujTekst(dopasowanie[2])
+    if (/rozpocz/.test(opis)) poczatek ||= dopasowanie[1]
+    else if (/zakoncz/.test(opis)) koniec = dopasowanie[1]
+    else if (/przerw/.test(opis)) {
+      const minuty = opis.match(/(\d+)\s*min/)?.[1]
+      przerwy.push(minuty ? `${dopasowanie[1]} (${minuty} min)` : dopasowanie[1])
+    }
+  }
+  if (!poczatek || !koniec) return ''
+  return `${poczatek}–${koniec}${przerwy.length ? `; przerwy: ${przerwy.join(', ')}` : ''}`
+}
+
 export function parsujGodzinySzkolenia(wartosc: string) {
   const tekst = normalizujTekst(wartosc).replace(/\n/g, ' ')
   const liczba = tekst.match(/^(\d+(?:[.,]\d+)?)\s*(?:h\b|h(?=[a-z])|godzin\w*|godz\.?\b)?/)
