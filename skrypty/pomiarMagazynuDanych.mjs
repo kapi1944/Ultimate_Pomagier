@@ -72,6 +72,7 @@ export const inwentarzKluczy = [
   ['ultimate-pomagier.dyplomy.panel-ustawien-przypiety', 'Ustawienia i interfejs', 'AKTYWNY', 'generatory/dyplomy/WidokDyplomow.tsx'],
   ['ultimate-pomagier.dyplomy.panel-ustawien-wysuwanie', 'Ustawienia i interfejs', 'AKTYWNY', 'generatory/dyplomy/WidokDyplomow.tsx'],
   ['ultimate-pomagier-aktywny-widok', 'Ustawienia i interfejs', 'AKTYWNY', 'aplikacja/layout/UkladAplikacji.tsx'],
+  ['ultimatePomagier.podpowiedzTrwalosci.v1', 'Ustawienia i interfejs', 'AKTYWNY', 'wspolne/dane/trwaloscDanychPrzegladarki.ts'],
   ['ultimatePomagier.prezentacje.kolor.v1.*', 'Ustawienia i interfejs', 'AKTYWNY', 'poprawiacz_prezentacji/modele/preferencjePodgladu.ts'],
   ['ultimatePomagier.wyszukiwanie.v1.*', 'Ustawienia i interfejs', 'AKTYWNY', 'aplikacja/wyszukiwanie/mechanizmWyszukiwania.ts'],
   ['ultimatePomagier.backup.ostatniPelny.v1', 'Kopie i operacje', 'AKTYWNY', 'wspolne/dane/backupDanych.ts'],

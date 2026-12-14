@@ -8,7 +8,7 @@
   max-width: 100%; padding: 10px 14px; border: 1px solid var(--ui-obramowanie);
   border-radius: 6px; background: var(--ui-pole); color: var(--ui-tekst); font: inherit; cursor: pointer;
 }
-.zakupy button:hover, .zakupy button[aria-current="page"] { background: var(--ui-akcent-mocny); }
+.zakupy button:hover, .zakupy button[aria-pressed="true"], .zakupy button[aria-current="page"] { background: var(--ui-akcent-mocny); }
 .zakupy button:focus-visible { outline: 2px solid var(--ui-tekst); outline-offset: 3px; }
 .zakupy__panel { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--ui-obramowanie); border-radius: 8px; background: var(--ui-powierzchnia); }
 .zakupy__panel > button { justify-self: start; }

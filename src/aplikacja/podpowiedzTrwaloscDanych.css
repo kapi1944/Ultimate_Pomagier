@@ -1,0 +1,3 @@
+.podpowiedz-trwalosci { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--ui-obramowanie); background: var(--ui-powierzchnia); color: var(--ui-tekst); }
+.podpowiedz-trwalosci p { flex: 1 1 260px; margin: 0; }
+.podpowiedz-trwalosci button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--ui-obramowanie); border-radius: 6px; background: var(--ui-pole); color: inherit; font: inherit; cursor: pointer; }

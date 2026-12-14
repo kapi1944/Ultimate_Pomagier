@@ -3,7 +3,7 @@ import type { Uzytkownik } from '../../../kartoteki/uzytkownicy/typyUzytkownikow
 import { czyMozeEdytowacMapeMagazynu } from '../../../kartoteki/uzytkownicy/uprawnienia'
 import { uzupelnijRegularnieKupowaneProdukty } from '../dane/regularnieKupowaneProdukty'
 import { normalizujLokalizacjeMapy } from '../logika/mapaMagazynu'
-import { normalizujDaneMagazynowe, pusteDaneMagazynowe } from '../logika/przypisaniaMagazynowe'
+import { czyStanyZgodneZRuchami, normalizujDaneMagazynowe, pusteDaneMagazynowe } from '../logika/przypisaniaMagazynowe'
 
 export const kluczLokalizacjiMagazynowych = 'ultimatePomagier.zakupy.lokalizacje.v1'
 export type OdczytMapy = { lokalizacje: LokalizacjaMapy[]; daneMagazynowe: DaneMagazynowe; zapisBazowy: string | null; blad: string | null }
@@ -42,6 +42,7 @@ export function zapiszLokalizacjeMagazynowe(lokalizacje: LokalizacjaMapy[], zapi
       if (obecny.daneMagazynowe[klucz].some((rekord) => !poprawneDane[klucz].some((nowy) => nowy.id === rekord.id))) return niepowodzenie('Nie usuwaj istniejących danych magazynowych.')
     }
     if (obecny.daneMagazynowe.ruchyMagazynowe.some((ruch, indeks) => JSON.stringify(ruch) !== JSON.stringify(poprawneDane.ruchyMagazynowe[indeks]))) return niepowodzenie('Nie zmieniaj ani nie usuwaj historycznych ruchów magazynowych.')
+    if (!czyStanyZgodneZRuchami(obecny.daneMagazynowe, poprawneDane)) return niepowodzenie('Zmiana stanów magazynowych nie ma pokrycia w ruchach. Zapis wstrzymano, aby nie zafałszować historii.')
     for (const klucz of ['stanyWLokalizacjach', 'wariantyProduktow', 'egzemplarzeProduktow'] as const) {
       for (const rekord of obecny.daneMagazynowe[klucz]) {
         const nowy = poprawneDane[klucz].find((nowy) => nowy.id === rekord.id)!

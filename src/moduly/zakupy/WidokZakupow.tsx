@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { podsekcjeMagazynu, podsekcjeZakupow, trasyZakupow, type WidokZakupow as TypWidokuZakupow } from '../../aplikacja/nawigacja/konfiguracjaZakupow'
 import { useKontekstUzytkownika } from '../../aplikacja/logowanie/useKontekstUzytkownika'
 import { czyZapotrzebowanieZakupoweJestAktywne } from '../zamkniete/pulpit/logika/zapotrzebowaniaZakupowe'
+import type { LokalizacjaMapy } from './modele/zakupy'
 import { pobierzStanZakupow } from './uslugi/stanZakupow'
 import { pobierzLokalizacjeMagazynowe } from './uslugi/magazynLokalizacji'
 import { pogrupujProdukty } from './logika/grupyProduktow'
 import WidokStanowMagazynowych from './magazyn/WidokStanowMagazynowych'
 import WidokMapyMagazynu from './magazyn/WidokMapyMagazynu'
+import PobranieZMagazynu from './magazyn/PobranieZMagazynu'
 import './zakupy.css'
 
 export default function WidokZakupow({ widok, ustawWidok }: {
@@ -14,6 +16,7 @@ export default function WidokZakupow({ widok, ustawWidok }: {
   ustawWidok: (widok: TypWidokuZakupow) => void
 }) {
   const [stan, ustawStan] = useState(pobierzStanZakupow)
+  const [czyPobranie, ustawPobranie] = useState(false)
   const { zalogowanyUzytkownik } = useKontekstUzytkownika()
   const podsekcja = trasyZakupow.find((podsekcja) => podsekcja.widok === widok)!
   const aktywneZapotrzebowania = stan.zapotrzebowania.filter((zapotrzebowanie) => czyZapotrzebowanieZakupoweJestAktywne(zapotrzebowanie.status))
@@ -76,7 +79,13 @@ export default function WidokZakupow({ widok, ustawWidok }: {
               </section>
             ))}
           </>
-        ) : widok === 'zakupy_magazyn' ? <WidokStanowMagazynowych dane={stan} /> : widok === 'zakupy_mapa_magazynu' ? <WidokMapyMagazynu dane={stan} uzytkownik={zalogowanyUzytkownik} odswiez={() => ustawStan(pobierzStanZakupow())} /> : (
+        ) : widok === 'zakupy_magazyn' ? <>
+          <div className="zakupy__nawigacja" role="group" aria-label="Tryb magazynu">
+            <button type="button" aria-pressed={!czyPobranie} onClick={() => ustawPobranie(false)}>Stany</button>
+            <button type="button" aria-pressed={czyPobranie} onClick={() => ustawPobranie(true)}>Pobranie</button>
+          </div>
+          {czyPobranie ? <PobranieZMagazynu dane={stan} lokalizacje={stan.lokalizacjeMagazynowe as LokalizacjaMapy[]} uzytkownik={zalogowanyUzytkownik} odswiez={() => ustawStan(pobierzStanZakupow())} /> : <WidokStanowMagazynowych dane={stan} />}
+        </> : widok === 'zakupy_mapa_magazynu' ? <WidokMapyMagazynu dane={stan} uzytkownik={zalogowanyUzytkownik} odswiez={() => ustawStan(pobierzStanZakupow())} /> : (
           <>
             <h2>Obszar w przygotowaniu</h2>
             <p>Obsługa tego obszaru będzie dostępna w kolejnym etapie rozwoju modułu ZAKUPY.</p>
