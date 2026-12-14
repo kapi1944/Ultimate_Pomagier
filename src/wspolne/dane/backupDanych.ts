@@ -15,6 +15,7 @@ export const kluczOstatniegoPelnegoBackupu = 'ultimatePomagier.backup.ostatniPel
 const prefiksKopiiLokalnej = 'ultimatePomagier.backup.lokalny.v1.'
 const kluczIndeksuKopiiLokalnych = `${prefiksKopiiLokalnej}indeks`
 const kluczPrzerwanegoOdtwarzania = `${prefiksKopiiLokalnej}odtwarzanie`
+export const kluczOdtworzeniaE4 = 'ultimatePomagier.backup.odtwarzanieE4.v1'
 export const kluczBackupuRejestruProgramow = 'ultimatePomagier.backup.programy.rejestr.v1'
 
 export type ManifestBackupu = {
@@ -75,6 +76,10 @@ function sekcjaStarszegoKlucza(klucz: string): string | undefined {
   if (klucz === 'ultimatePomagier.zapamietanyLogin.v1' || klucz === 'ultimatePomagier.rejestrDokumentow.kopia-bezpieczenstwa'
     || /^ultimatePomagier\.uzytkownicy\.(?:kopiaPrzed(?:Migracja|Zmiana)\.v2|uszkodzona\.[\w-]+)$/.test(klucz)) return sekcjaPozostalychDanychProfilu
   return undefined
+}
+
+export function czyHistorycznyKluczPomijanyZKopii(klucz: string) {
+  return sekcjaStarszegoKlucza(klucz) !== undefined
 }
 
 function unikalne(wartosci: string[]) { return [...new Set(wartosci)] }

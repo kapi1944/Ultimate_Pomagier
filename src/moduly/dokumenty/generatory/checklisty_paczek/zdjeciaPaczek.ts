@@ -1,6 +1,7 @@
 type KluczZdjecia = [dokumentId: string, paczkaId: string, zdjecieId: string]
 
-type ZapisZdjecia = { plik: Blob; odcisk: string }
+type ZapisZdjecia = { plik: Blob; odcisk: string; odtworzenieE4?: string }
+type ZdjecieWKopii = { klucz: KluczZdjecia; odcisk: string; plik: Blob }
 
 async function wykonajOperacjeZdjecia<T>(tryb: IDBTransactionMode, operacja: (magazyn: IDBObjectStore) => IDBRequest<T>, czyUtworzyc = true) {
   const baza = await new Promise<IDBDatabase | null>((rozwiaz, odrzuc) => {
@@ -24,13 +25,46 @@ async function wykonajOperacjeZdjecia<T>(tryb: IDBTransactionMode, operacja: (ma
   } finally { baza.close() }
 }
 
-export async function zapiszPlikZdjeciaPaczki(klucz: KluczZdjecia, plik: File, odcisk: string) {
+async function sprawdzPlikZdjeciaPaczki(plik: Blob) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(plik.type) || !plik.size || plik.size > 12 * 1024 * 1024) {
     throw new Error('Wybierz zdjęcie JPEG, PNG lub WebP o rozmiarze do 12 MB.')
   }
   const obraz = await createImageBitmap(plik).catch(() => { throw new Error('Nie udało się odczytać zdjęcia.') })
   obraz.close()
+}
+
+export async function zapiszPlikZdjeciaPaczki(klucz: KluczZdjecia, plik: File, odcisk: string) {
+  await sprawdzPlikZdjeciaPaczki(plik)
   await wykonajOperacjeZdjecia('readwrite', (magazyn) => magazyn.add({ plik, odcisk }, klucz))
+}
+
+export async function dopiszZdjeciaZKopii(odtworzenieE4: string, zdjecia: ZdjecieWKopii[]) {
+  for (const { plik } of zdjecia) await sprawdzPlikZdjeciaPaczki(plik)
+  try {
+    await wykonajOperacjeZdjecia('readwrite', (magazyn) => {
+      for (const { klucz, plik, odcisk } of zdjecia) magazyn.add({ plik, odcisk, odtworzenieE4 }, klucz)
+      return magazyn.count()
+    })
+  } catch (blad) {
+    if (blad instanceof DOMException && blad.name === 'ConstraintError') {
+      throw new Error('Profil docelowy zawiera już zdjęcie o tym identyfikatorze. Użyj pustego profilu.', { cause: blad })
+    }
+    throw blad
+  }
+}
+
+export async function usunZdjeciaOdtworzenia(odtworzenieE4: string) {
+  await wykonajOperacjeZdjecia('readwrite', (magazyn) => {
+    const zadanie = magazyn.openCursor()
+    zadanie.onsuccess = () => {
+      const kursor = zadanie.result
+      if (!kursor) return
+      const zapis = kursor.value as ZapisZdjecia
+      if (zapis.odtworzenieE4 === odtworzenieE4) kursor.delete()
+      kursor.continue()
+    }
+    return zadanie
+  }, false)
 }
 
 export function usunPlikZdjeciaPaczki(klucz: KluczZdjecia) {
