@@ -1,5 +1,11 @@
 import type { StatusZapotrzebowaniaZakupowego } from '../../zamkniete/pulpit/modele/pulpit'
 
+// Grupa porządkuje katalog (np. koperty, kartony); ID jest stabilne, bo zapisują je produkty.
+export type GrupaProduktu = {
+  id: string
+  nazwa: string
+}
+
 export type Produkt = {
   id: string
   nazwa: string
@@ -8,6 +14,7 @@ export type Produkt = {
   jednostkaMiary: string
   czyAktywny: boolean
   czyRegularnieKupowany?: boolean
+  grupaProduktuId?: GrupaProduktu['id']
   stanMinimalny?: number
   stanDocelowy?: number
 }

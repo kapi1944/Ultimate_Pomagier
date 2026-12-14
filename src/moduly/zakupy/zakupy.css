@@ -12,5 +12,8 @@
 .zakupy button:focus-visible { outline: 2px solid var(--ui-tekst); outline-offset: 3px; }
 .zakupy__panel { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--ui-obramowanie); border-radius: 8px; background: var(--ui-powierzchnia); }
 .zakupy__panel > button { justify-self: start; }
+.zakupy__grupa-katalogu { display: grid; gap: 6px; }
+.zakupy__grupa-katalogu h3 { margin: 0; font-size: 0.95rem; }
+.zakupy__grupa-katalogu ul { margin: 0; }
 .zakupy__zgloszenia { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .zakupy__zgloszenia li { display: grid; gap: 6px; overflow-wrap: anywhere; border-top: 1px solid var(--ui-obramowanie); padding-top: 14px; }
