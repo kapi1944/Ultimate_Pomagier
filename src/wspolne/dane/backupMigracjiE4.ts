@@ -114,7 +114,7 @@ export async function odczytajBackupMigracjiE4(tekst: string) {
       const klucz = JSON.stringify([dokument.id, weryfikacja.paczkaId, zalacznik.id])
       if (powiazaneZdjecia.has(klucz)) throw new Error('Checklista zawiera zduplikowane odwołanie do zdjęcia.')
       powiazaneZdjecia.add(klucz)
-      if (!paczkiPoId.has(weryfikacja.paczkaId) || odciskiZdjec.get(klucz) !== weryfikacja.odcisk) brakZdjec += 1
+      if (!paczkiPoId.has(weryfikacja.paczkaId) || weryfikacja.etap !== 'PO_SKOMPLETOWANIU' || odciskiZdjec.get(klucz) !== weryfikacja.odcisk) brakZdjec += 1
     }
   }
   const raport = {

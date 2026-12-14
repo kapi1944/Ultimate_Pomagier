@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { odzyskajPrzerwaneOdtwarzanie, serializujPlikBackupu, sprawdzPlikBackupu } from '../src/wspolne/dane/backupDanych.ts'
+import { odzyskajPrzerwaneOdtwarzanie, serializujBackup, serializujPlikBackupu, sha256Kopii, sprawdzPlikBackupu } from '../src/wspolne/dane/backupDanych.ts'
+import { odczytajBackupMigracjiE4 } from '../src/wspolne/dane/backupMigracjiE4.ts'
 import { czyNalezyPrzypomniecOPelnymBackupu, kluczBackupuRejestruProgramow, kluczOstatniegoPelnegoBackupu, odczytajKopieLokalna, pobierzListeKopiiLokalnych, przywrocBackup, przywrocKopieLokalna, sprawdzBackup, sprawdzKopieLokalna, utworzBackup, utworzKopieLokalnaPrzedOperacja } from '../src/wspolne/dane/backupDanych.ts'
 import { analizujMigracjeStarszychDokumentow, wykonajMigracjeStarszychDokumentow } from '../src/wspolne/dokumenty/migracjaStarszychDokumentow.ts'
 import { utworzNowyDokument } from '../src/wspolne/dokumenty/modelDokumentu.ts'
@@ -356,4 +357,19 @@ test('uszkodzony rejestr docelowy zatrzymuje analizę bez zapisu', () => {
   const przed = migawkaMagazynu()
   assert.throws(() => analizujMigracjeStarszychDokumentow(), /uszkodzony JSON/)
   assert.deepEqual(migawkaMagazynu(), przed)
+})
+
+test('analiza E4 uznaje zdjęcie z błędnym lub brakującym etapem kompletowania za niespójne', async () => {
+  const bajty = new Uint8Array([1, 2, 3])
+  const skrot = (dane: Uint8Array<ArrayBuffer>) => sha256Kopii(dane.buffer)
+  for (const [etap, brakZdjec] of [['PO_SKOMPLETOWANIU', 0], ['INNY_ETAP', 1], [undefined, 1]] as const) {
+    magazyn.clear()
+    const zalacznik = { id: 'z1', typ: 'ZDJECIE_PACZKI', dane: '', weryfikacjaPaczki: { paczkaId: 'p1', etap, odcisk: 'o1' } }
+    magazyn.set(kluczRejestruDokumentow, JSON.stringify({ wersja: 3, historia: [], dokumenty: [{ id: 'd1', typ: 'CHECKLISTA_PACZKI', daneDokumentu: { paczki: [{ id: 'p1' }], zalaczniki: [zalacznik] } }] }))
+    const zdjecie = { klucz: ['d1', 'p1', 'z1'], odcisk: 'o1', typ: 'image/png', rozmiar: bajty.length, sha256: await skrot(bajty), dane: Buffer.from(bajty).toString('base64') }
+    const zawartosc = JSON.stringify({ kopia: serializujBackup(utworzBackup()), pozostaleKlucze: {}, zdjecia: [zdjecie] })
+    const manifest = { wersja: 1, algorytm: 'SHA-256', sha256: await skrot(new TextEncoder().encode(zawartosc)), liczbaZdjec: 1 }
+    const { raport } = await odczytajBackupMigracjiE4(JSON.stringify({ manifest, zawartosc }))
+    assert.equal(raport.brakZdjec, brakZdjec, `etap: ${etap}`)
+  }
 })
