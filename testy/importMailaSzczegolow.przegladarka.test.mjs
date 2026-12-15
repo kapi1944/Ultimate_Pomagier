@@ -300,7 +300,8 @@ test('import V4 w formularzu: kartoteki, lokalizacja, rozliczenia, jakość i oc
     })
     assert.equal(stan.grupy[0].trenerzy[0].id, 'trener-test-17')
     assert.equal(stan.statusyPol['grupy.0.trenerzy'], 'zaimportowane')
-    assert.deepEqual(Object.entries(stan.statusyPol).filter(([, status]) => status === 'niepewne').map(([pole]) => pole), ['grupy.0.rodzajGodzin'])
+    // Pozycje pakietu, których mail nie wymienia (program, karta informacyjna, testy), czekają na potwierdzenie — jak w regresji parsera.
+    assert.deepEqual(Object.entries(stan.statusyPol).filter(([, status]) => status === 'niepewne').map(([pole]) => pole), ['grupy.0.rodzajGodzin', 'dokumentacja.program', 'dokumentacja.kartaInformacyjna', 'dokumentacja.projektTesty'])
     assert.equal(await strona.getByRole('heading', { name: 'Pola niepewne po imporcie' }).count(), 1)
     await pole('nazwaKlienta').fill('Nazwa poprawiona ręcznie')
     await pole('cenaNetto').fill('9200')

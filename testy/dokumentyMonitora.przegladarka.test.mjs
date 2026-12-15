@@ -8,7 +8,8 @@ const { chromium: silnikChromium } = wymagaj(process.env.POMAGIER_PLAYWRIGHT || 
 const adres = process.env.POMAGIER_ADRES || 'http://localhost:5173'
 
 async function przygotujStrone(przegladarka) {
-  const kontekst = await przegladarka.newContext({ viewport: { width: 1440, height: 1000 }, hasTouch: true, timezoneId: 'Europe/Warsaw' })
+  // Przyciski mają globalne przejście 150 ms, więc kolor ramki odczytany tuż po zmianie stanu bywa jeszcze poprzedni.
+  const kontekst = await przegladarka.newContext({ viewport: { width: 1440, height: 1000 }, hasTouch: true, timezoneId: 'Europe/Warsaw', reducedMotion: 'reduce' })
   const strona = await kontekst.newPage()
   const bledy = []
   strona.on('pageerror', (blad) => bledy.push(blad.message))
