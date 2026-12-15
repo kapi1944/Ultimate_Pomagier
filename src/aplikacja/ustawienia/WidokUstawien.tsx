@@ -4,6 +4,7 @@ import PolaOsiCzasu from '../../moduly/zamkniete/pulpit/PolaOsiCzasu'
 import { normalizujOsCzasu } from '../../moduly/zamkniete/pulpit/logika/czasDnia'
 import { walidujHarmonogramPracy } from '../../moduly/zamkniete/pulpit/logika/harmonogramPracy'
 import PanelWersji from '../desktop/PanelWersji'
+import { pobierzZadanaZakladke } from './zadanieZakladkiUstawien'
 import { informacjeOWersji } from '../wersjaAplikacji'
 import { useKontekstUzytkownika } from '../logowanie/useKontekstUzytkownika'
 import { pobierzIdRozwijalnychPozycji } from '../menu/pozycjeMenu'
@@ -30,13 +31,15 @@ import {
   zapiszUstawieniaAplikacji,
   walidujUstawieniaOsi,
 } from './magazynUstawienAplikacji'
-import { czyNalezyPrzypomniecOPelnymBackupu, odczytajKopieLokalna, pobierzListeKopiiLokalnych, przywrocBackup, przywrocKopieLokalna, serializujBackup, sprawdzBackup, utworzBackup, type BackupDanych, type KategoriaBackupu } from '../../wspolne/dane/backupDanych'
+import { czyNalezyPrzypomniecOPelnymBackupu, kluczOstatniegoPelnegoBackupu, odczytajKopieLokalna, pobierzListeKopiiLokalnych, przywrocBackup, przywrocKopieLokalna, serializujPlikBackupu, sprawdzPlikBackupu, utworzBackup, type BackupDanych, type KategoriaBackupu } from '../../wspolne/dane/backupDanych'
 import { sprawdzBackupMigracjiE4, utworzBackupMigracjiE4 } from '../../wspolne/dane/backupMigracjiE4'
+import { czyMoznaOdtworzycE4, czyMoznaWycofacE4, odtworzKopieE4, wycofajOdtworzenieE4 } from '../../wspolne/dane/odtwarzanieKopiiE4'
 import { analizujMigracjeStarszychDokumentow, wykonajMigracjeStarszychDokumentow, type RaportMigracjiStarszychDokumentow } from '../../wspolne/dokumenty/migracjaStarszychDokumentow'
 import { pobierzStanRejestruDokumentow } from '../../wspolne/dokumenty/rejestrDokumentow'
 import './widokUstawien.css'
 import { pobierzBladSkalowania, pobierzSkaleInterfejsu, zdarzenieZmianySkaliInterfejsu } from './skalaInterfejsu'
 import { GaleriaKomponentow } from '../../wspolne/komponenty/GaleriaKomponentow'
+import { OknoDialogowe, Przycisk } from '../../wspolne/komponenty/ElementyInterfejsu'
 
 const kluczPrzypieciaPaneluJakosci = 'ultimatePomagier.panelJakosciPrzypiety'
 const kluczWysuwaniaPaneluJakosci = 'ultimatePomagier.panelJakosciWysuwanieZKrawedzi'
@@ -92,7 +95,7 @@ export default function WidokUstawien() {
   const uzytkownikId = zalogowanyUzytkownik?.id ?? 'anonim'
   const preferencje = pobierzPreferencjeDrzewaMenu(uzytkownikId)
 
-  const [aktywnaZakladka, ustawAktywnaZakladke] = useState<ZakladkaUstawien>('OGOLNE')
+  const [aktywnaZakladka, ustawAktywnaZakladke] = useState<ZakladkaUstawien>(() => pobierzZadanaZakladke<ZakladkaUstawien>(['WERSJE']) ?? 'OGOLNE')
   const [zapisaneUstawienia, ustawZapisaneUstawienia] = useState(pobierzUstawieniaAplikacji)
   const [roboczeUstawienia, ustawRoboczeUstawienia] = useState(() => {
     const ustawienia = pobierzUstawieniaAplikacji()
@@ -122,6 +125,10 @@ export default function WidokUstawien() {
   const [statusMigracji, ustawStatusMigracji] = useState(pobierzStatusMigracji)
   const [czyPrzypomniecBackup, ustawCzyPrzypomniecBackup] = useState(czyNalezyPrzypomniecOPelnymBackupu)
   const [kopieLokalne, ustawKopieLokalne] = useState(pobierzListeKopiiLokalnych)
+  const [kopiaE4DoOdtworzenia, ustawKopieE4DoOdtworzenia] = useState<{ tekst: string; kompletna: boolean } | null>(null)
+  const [czyTrwaOperacjaE4, ustawCzyTrwaOperacjaE4] = useState(false)
+  const [potwierdzenieE4, ustawPotwierdzenieE4] = useState<'ODTWORZENIE' | 'WYCOFANIE' | null>(null)
+  const czyMoznaImportowacE4 = czyMoznaOdtworzycE4(zalogowanyUzytkownik)
 
   const czyMozeEdytowacSystemowe =
     zalogowanyUzytkownik?.rola === 'ADMINISTRATOR'
@@ -383,15 +390,18 @@ export default function WidokUstawien() {
     ustawKomunikat('Wczytano ustawienia do podglądu. Użyj „Zapisz ustawienia”, aby je utrwalić.')
   }
 
-  function eksportujDaneLokalne(kategoria: KategoriaBackupu = 'WSZYSTKO') {
-    const czyPelny = kategoria === 'WSZYSTKO'
-    const backup = utworzBackup([kategoria], czyPelny)
-    pobierzPlikJson(
-      'ultimate-pomagier-kopia-' + new Date().toISOString().slice(0, 10) + '.json',
-      serializujBackup(backup),
-    )
-    if (czyPelny) ustawCzyPrzypomniecBackup(false)
-    ustawKomunikat(`Przygotowano kopię danych: ${kategoria === 'WSZYSTKO' ? 'wszystko' : kategoria.toLowerCase()}.`)
+  async function eksportujDaneLokalne(kategoria: KategoriaBackupu = 'WSZYSTKO') {
+    try {
+      const backup = utworzBackup([kategoria])
+      pobierzPlikJson(`ultimate-pomagier-kopia-${backup.manifest.utworzono.slice(0, 10)}.json`, await serializujPlikBackupu(backup))
+      if (kategoria === 'WSZYSTKO') {
+        localStorage.setItem(kluczOstatniegoPelnegoBackupu, backup.manifest.utworzono)
+        ustawCzyPrzypomniecBackup(false)
+      }
+      ustawKomunikat(`Przygotowano kopię danych: ${kategoria === 'WSZYSTKO' ? 'wszystko' : kategoria.toLowerCase()}.`)
+    } catch (blad) {
+      ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się utworzyć kopii.')
+    }
   }
 
   async function przygotujKopieMigracyjnaE4() {
@@ -407,20 +417,61 @@ export default function WidokUstawien() {
 
   async function przeanalizujKopieMigracyjnaE4(plik: File | undefined) {
     if (!plik) return
+    ustawKopieE4DoOdtworzenia(null)
+    ustawCzyTrwaOperacjaE4(true)
     try {
-      const wynik = await sprawdzBackupMigracjiE4(await plik.text())
+      const tekst = await plik.text()
+      const wynik = await sprawdzBackupMigracjiE4(tekst)
+      if (czyMoznaImportowacE4) ustawKopieE4DoOdtworzenia({ tekst, kompletna: wynik.brakZdjec === 0 })
       ustawKomunikat(`Analiza kopii potwierdziła ${wynik.dokumenty} dokumentów, ${wynik.historia} wpisów historii i ${wynik.zdjecia} plików zdjęć. Brakujące lub niespójne powiązania zdjęć – ${wynik.brakZdjec}. Zdjęcia archiwalne lub bez powiązania – ${wynik.zdjeciaArchiwalneLubBezPowiazania}.`)
     } catch (blad) {
       ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się przeanalizować kopii migracyjnej.')
+    } finally {
+      ustawCzyTrwaOperacjaE4(false)
+    }
+  }
+
+  async function potwierdzOdtworzenieE4() {
+    ustawPotwierdzenieE4(null)
+    if (!kopiaE4DoOdtworzenia?.kompletna) return
+    ustawCzyTrwaOperacjaE4(true)
+    try {
+      const wynik = await odtworzKopieE4(kopiaE4DoOdtworzenia.tekst)
+      ustawKopieE4DoOdtworzenia(null)
+      ustawKopieLokalne(pobierzListeKopiiLokalnych())
+      ustawKomunikat(`Odtworzono dane E4. Dokumenty w kopii: ${wynik.dokumenty}. Zdjęcia: ${wynik.zdjecia}.`)
+    } catch (blad) {
+      ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się odtworzyć kopii E4.')
+    } finally {
+      ustawCzyTrwaOperacjaE4(false)
+    }
+  }
+
+  async function potwierdzWycofanieE4() {
+    ustawPotwierdzenieE4(null)
+    ustawCzyTrwaOperacjaE4(true)
+    try {
+      await wycofajOdtworzenieE4()
+      ustawKopieLokalne(pobierzListeKopiiLokalnych())
+      ustawKomunikat('Wycofano odtworzenie E4.')
+    } catch (blad) {
+      ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się wycofać odtworzenia E4.')
+    } finally {
+      ustawCzyTrwaOperacjaE4(false)
     }
   }
 
   async function wczytajBackup(plik: File | undefined) {
     if (!plik) return
-    const wynik = sprawdzBackup(await plik.text())
-    if (!wynik.poprawny || !wynik.backup) { ustawBackupDoPrzywrocenia(null); ustawKomunikat(wynik.blad ?? 'Niepoprawny backup.'); return }
-    ustawBackupDoPrzywrocenia(wynik.backup)
-    ustawKomunikat('Backup został sprawdzony. Zapoznaj się z podsumowaniem i potwierdź przywracanie.')
+    ustawBackupDoPrzywrocenia(null)
+    try {
+      const wynik = await sprawdzPlikBackupu(await plik.text())
+      if (!wynik.backup) throw new Error(wynik.blad ?? 'Niepoprawny backup.')
+      ustawBackupDoPrzywrocenia(wynik.backup)
+      ustawKomunikat('Backup został sprawdzony. Zapoznaj się z podsumowaniem i potwierdź przywracanie.')
+    } catch (blad) {
+      ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się wczytać kopii.')
+    }
   }
 
   function potwierdzPrzywrocenie() {
@@ -433,8 +484,8 @@ export default function WidokUstawien() {
     try { const wynik = przywrocKopieLokalna(klucz); ustawKopieLokalne(pobierzListeKopiiLokalnych()); ustawKomunikat(`Przywrócono ${wynik.przywroconeKlucze.length} kluczy z lokalnej kopii.`) } catch (blad) { ustawKomunikat(blad instanceof Error ? blad.message : 'Przywracanie lokalnej kopii nie powiodło się.') }
   }
 
-  function pobierzLokalnaKopie(klucz: string) {
-    try { const backup = odczytajKopieLokalna(klucz); pobierzPlikJson(`ultimate-pomagier-kopia-lokalna-${backup.manifest.utworzono.slice(0, 10)}.json`, serializujBackup(backup)) } catch (blad) { ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się pobrać lokalnej kopii.') }
+  async function pobierzLokalnaKopie(klucz: string) {
+    try { const backup = odczytajKopieLokalna(klucz); pobierzPlikJson(`ultimate-pomagier-kopia-lokalna-${backup.manifest.utworzono.slice(0, 10)}.json`, await serializujPlikBackupu(backup)) } catch (blad) { ustawKomunikat(blad instanceof Error ? blad.message : 'Nie udało się pobrać lokalnej kopii.') }
   }
 
   function sprawdzMigracje() {
@@ -562,8 +613,10 @@ export default function WidokUstawien() {
           </div>
           <p>Kopia migracyjna E4 zawiera dane z tego profilu oraz zdjęcia paczek. Analiza pliku odbywa się lokalnie.</p>
           <div className="ustawienia__akcje">
-            <button type="button" onClick={() => { void przygotujKopieMigracyjnaE4() }}>Pobierz kopię migracyjną E4</button>
-            <label className="ustawienia__import">Przeanalizuj kopię E4<input accept="application/json,.json" onChange={(zdarzenie) => { void przeanalizujKopieMigracyjnaE4(zdarzenie.target.files?.[0]); zdarzenie.target.value = '' }} type="file" /></label>
+            <button disabled={czyTrwaOperacjaE4} type="button" onClick={() => { void przygotujKopieMigracyjnaE4() }}>Pobierz kopię migracyjną E4</button>
+            <label className="ustawienia__import">Przeanalizuj kopię E4<input accept="application/json,.json" disabled={czyTrwaOperacjaE4} onChange={(zdarzenie) => { void przeanalizujKopieMigracyjnaE4(zdarzenie.target.files?.[0]); zdarzenie.target.value = '' }} type="file" /></label>
+            {czyMoznaImportowacE4 && kopiaE4DoOdtworzenia && <button disabled={czyTrwaOperacjaE4 || !kopiaE4DoOdtworzenia.kompletna} type="button" onClick={() => ustawPotwierdzenieE4('ODTWORZENIE')}>Przywróć dane i zdjęcia z kopii E4</button>}
+            {czyMoznaImportowacE4 && czyMoznaWycofacE4() && <button disabled={czyTrwaOperacjaE4} type="button" onClick={() => ustawPotwierdzenieE4('WYCOFANIE')}>Wycofaj ostatnie odtworzenie E4</button>}
           </div>
         </section>
 
@@ -910,6 +963,21 @@ export default function WidokUstawien() {
       </div>}
 
       {komunikat && <p aria-live="polite" className="ustawienia__komunikat">{komunikat}</p>}
+      <OknoDialogowe
+        otwarty={potwierdzenieE4 !== null}
+        zamknij={() => ustawPotwierdzenieE4(null)}
+        tytul={potwierdzenieE4 === 'ODTWORZENIE' ? 'Przywrócić dane i zdjęcia z kopii E4?' : 'Wycofać ostatnie odtworzenie E4?'}
+        etykietaZamkniecia="Anuluj"
+        opisId="opis-potwierdzenia-e4"
+      >
+        {potwierdzenieE4 === 'ODTWORZENIE' ? <>
+          <p id="opis-potwierdzenia-e4">Aplikacja zapisze kopię ochronną. Konflikt z danymi w profilu docelowym zatrzyma odtwarzanie.</p>
+          <Przycisk onClick={() => { void potwierdzOdtworzenieE4() }}>Potwierdź odtwarzanie E4</Przycisk>
+        </> : <>
+          <p id="opis-potwierdzenia-e4">Operacja usunie dane i zdjęcia dodane podczas ostatniego importu E4.</p>
+          <Przycisk onClick={() => { void potwierdzWycofanieE4() }}>Potwierdź wycofanie E4</Przycisk>
+        </>}
+      </OknoDialogowe>
     </section>
   )
 }

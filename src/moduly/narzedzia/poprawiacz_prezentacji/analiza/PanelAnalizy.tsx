@@ -1,3 +1,4 @@
+import IkonaPoprawiacza, { NaglowekPanelu } from '../IkonaPoprawiacza'
 import type { OperacjaPrezentacji, WynikAnalizyPrezentacji } from '../modele/modelPrezentacji'
 
 type WlasciwosciPanelu = {
@@ -16,7 +17,7 @@ export default function PanelAnalizy({ analiza, operacje, ustawOperacje, czyZaje
   return (
     <>
       <section className="narzedzia__panel" aria-labelledby="poprawiacz-operacje">
-        <h2 id="poprawiacz-operacje">SEMPER – oczyszczenie prezentacji trenera</h2>
+        <NaglowekPanelu id="poprawiacz-operacje" ikona="poprawki" tytul="SEMPER – oczyszczenie prezentacji trenera" opis="Wybierz, co usunąć. Zmiany obejmą tylko zaznaczone slajdy; oryginał na dysku zostaje nietknięty." />
         <p>Znaleziono: górne paski: {analiza.problemy.filter((problem) => problem.typ === 'GÓRNY_PASEK').length}; numery w prawym dolnym rogu: {analiza.problemy.filter((problem) => problem.typ === 'NUMERACJA').length}.</p>
         {operacje.map((operacja) => <div key={operacja.id}>
           <label className="poprawiacz-prezentacji__wybor"><input type="checkbox" checked={operacja.czyWybrana} disabled={czyZajety}
@@ -32,10 +33,10 @@ export default function PanelAnalizy({ analiza, operacje, ustawOperacje, czyZaje
         </div>
         <p>Zmodyfikowanych zostanie {numerySlajdow.length} slajdów.</p>
         <p className="poprawiacz-prezentacji__numery">Slajdy: {numerySlajdow.join(', ') || 'brak'}</p>
-        <button type="button" disabled={czyZajety || !trafienia.length} onClick={potwierdzPoprawki}>Zastosuj poprawki</button>
+        <button type="button" className="poprawiacz-przycisk--glowny" disabled={czyZajety || !trafienia.length} onClick={potwierdzPoprawki}><IkonaPoprawiacza typ="poprawki" />Zastosuj poprawki</button>
       </section>
       <section className="narzedzia__panel" aria-labelledby="poprawiacz-analiza">
-        <h2 id="poprawiacz-analiza">Wyniki analizy</h2>
+        <NaglowekPanelu id="poprawiacz-analiza" ikona="analiza" tytul="Wyniki analizy" />
         <p>Slajdy: {analiza.liczbaSlajdow}. Powtarzalne elementy slajdowe:</p>
         <ul className="poprawiacz-prezentacji__lista">
           {analiza.powtarzalne.map((grupa, indeks) => <li key={indeks}>{grupa.liczba} × {grupa.opis}</li>)}

@@ -185,3 +185,31 @@ test('eksport ma poprawny MIME i nowa nazwe a stan blokuje wymiane pliku podczas
   assert.equal(kolejny.model, null)
   assert.equal(kolejny.analiza, null)
 })
+
+test('propozycje poprawek: wdrozenie i przywrocenie pojedynczej poprawki jest niezalezne od pozostalych', async () => {
+  const { wyznaczPropozycje, wdrozonePropozycje } = await import('../src/moduly/narzedzia/poprawiacz_prezentacji/operacje/propozycjePoprawek')
+  const { edytujSlajd } = await import('../src/moduly/narzedzia/poprawiacz_prezentacji/operacje/edycjaPrezentacji')
+  const oryginal = await otworzPptx(await utworzFixturePptx())
+  const propozycje = wyznaczPropozycje(oryginal)
+  assert.equal(propozycje.length, 4)
+  assert.ok(propozycje.every((propozycja) => propozycja.tozsamosc))
+  assert.equal(wdrozonePropozycje(propozycje, oryginal).size, 0)
+  const pierwsza = propozycje[0]
+  const slajd = oryginal.slajdy.find((pozycja) => pozycja.czesc === pierwsza.problem.czesc)!
+  const poWdrozeniu = await edytujSlajd(oryginal, slajd, [{ id: pierwsza.tozsamosc!, usun: true }], slajd, oryginal)
+  const wdrozone = wdrozonePropozycje(propozycje, poWdrozeniu)
+  assert.deepEqual([...wdrozone], [pierwsza.id])
+  const slajdPo = poWdrozeniu.slajdy.find((pozycja) => pozycja.czesc === pierwsza.problem.czesc)!
+  const poPrzywroceniu = await edytujSlajd(poWdrozeniu, slajdPo, [{ id: pierwsza.tozsamosc!, przywroc: true }], slajd, oryginal)
+  assert.equal(wdrozonePropozycje(propozycje, poPrzywroceniu).size, 0)
+  assert.equal(analizujPrezentacje(poPrzywroceniu).problemy.length, 4)
+})
+
+test('wycinek PPTX zawiera tylko pierwsze slajdy w tej samej kolejnosci', async () => {
+  const { utworzWycinekPptx } = await import('../src/moduly/narzedzia/poprawiacz_prezentacji/pptx/wycinekPptx')
+  const model = await otworzPptx(await utworzFixturePptx())
+  const wycinek = await otworzPptx(await utworzWycinekPptx(model, 2))
+  assert.deepEqual(wycinek.slajdy.map((slajd) => slajd.czesc), model.slajdy.slice(0, 2).map((slajd) => slajd.czesc))
+  await assert.rejects(utworzWycinekPptx(model, 3), /część slajdów/)
+  assert.equal(model.slajdy.length, 3)
+})

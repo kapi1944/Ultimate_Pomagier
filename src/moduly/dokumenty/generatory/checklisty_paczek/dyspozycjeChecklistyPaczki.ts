@@ -2,6 +2,7 @@ import type { DyspozycjaMaterialowa, DyspozycjeMaterialowe, RodzajDyspozycjiMate
 import {
   pobierzLiczbeKompletowPaczki,
   pobierzDaneSzkoleniaChecklisty, pobierzIloscPozycji,
+  pobierzStanKompletowaniaPozycji, ustawPotwierdzenieKompletuPozycji, zmienIloscPrzygotowanaPozycji,
   type DaneChecklistyPaczki, type MigawkaZrodlaChecklisty, type PolaDyspozycjiChecklisty,
   type PorownanieDyspozycjiChecklisty, type PozycjaChecklisty,
 } from './modelChecklistyPaczki'
@@ -12,6 +13,11 @@ const nazwyDyspozycji: Record<string, RodzajDyspozycjiMaterialowej> = {
   'certyfikaty / dyplomy': 'certyfikaty',
   'lista obecności': 'listaObecnosci',
   ankiety: 'ankiety',
+}
+
+// Robocze adnotacje z importu służą edycji; nie trafiają na wydruk ani etykietę. Własne uwagi zostają.
+export function pobierzUwagiDoWydruku(uwagi: string) {
+  return uwagi.replace(/Wydruk do przygotowania\.|Propozycja ilości: \d+ egz\. — wymaga potwierdzenia\./g, '').trim()
 }
 
 export function pobierzPolaDyspozycji(pozycja: PozycjaChecklisty): PolaDyspozycjiChecklisty {
@@ -117,4 +123,17 @@ export function potwierdzIloscDyspozycji(dane: DaneChecklistyPaczki, pozycjaId: 
     return { ...pozycja, nadpisanieReczne: ilosc, uwagiDrukowane, importDyspozycji: { ...importDyspozycji,
       propozycjaIlosci: null, czyIloscWymagaPotwierdzenia: false, ostatnieWartosciAutomatyczne: { ...importDyspozycji.ostatnieWartosciAutomatyczne, uwagiDrukowane } } }
   }) }
+}
+
+// Jedno kliknięcie: potwierdza ilość z maila, uzupełnia przygotowane egzemplarze i oznacza komplet.
+// Konflikt z mailem i niepewna dyspozycja nadal blokują — wtedy dane pozostają bez zmian.
+export function potwierdzPelnyKomplet(dane: DaneChecklistyPaczki, pozycjaId: string): DaneChecklistyPaczki {
+  const zIloscia = potwierdzIloscDyspozycji(dane, pozycjaId)
+  const pozycja = zIloscia.pozycje.find((obecna) => obecna.id === pozycjaId)
+  if (!pozycja) return dane
+  const { wymaganaIlosc } = pobierzStanKompletowaniaPozycji(zIloscia, pozycja)
+  const zPrzygotowanymi = zmienIloscPrzygotowanaPozycji(zIloscia, pozycjaId, Math.max(pozycja.iloscPrzygotowana ?? 0, wymaganaIlosc))
+  const wynik = ustawPotwierdzenieKompletuPozycji(zPrzygotowanymi, pozycjaId, true)
+  const potwierdzona = wynik.pozycje.find((obecna) => obecna.id === pozycjaId)!
+  return pobierzStanKompletowaniaPozycji(wynik, potwierdzona).czyGotowa ? wynik : dane
 }

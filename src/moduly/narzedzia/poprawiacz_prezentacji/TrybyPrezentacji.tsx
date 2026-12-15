@@ -9,7 +9,9 @@ import { porownajPrezentacje, tozsamoscObiektu } from './operacje/porownaniePrez
 import { czyEdytowalny, edytujSlajd, type ZmianaObiektu } from './operacje/edycjaPrezentacji'
 import { normalizujKolorRoznic, pobierzKolorRoznic, zapiszKolorRoznic } from './modele/preferencjePodgladu'
 import { porownajPiksele } from './operacje/porownaniePikseli'
-import { czyPlatformaRenderujePptx, otworzPdfPrezentacji, renderujStronePdf, renderujPptxDoPdf, sprawdzPdfPrezentacji } from './eksport/renderowaniePdf'
+import { czyPlatformaRenderujePptx, otworzPdfPrezentacji, renderujStronePdf, renderujPptxDoPdf, renderujPoczatekPptxDoPdf, sprawdzPdfPrezentacji } from './eksport/renderowaniePdf'
+import { wdrozonePropozycje, wyznaczPropozycje, type PropozycjaPoprawki } from './operacje/propozycjePoprawek'
+import PanelPropozycjiPoprawek from './PanelPropozycjiPoprawek'
 import PodgladSlajdu from './PodgladSlajdu'
 import MiniaturaSlajdu from './MiniaturaSlajdu'
 import WlasciwosciObiektu from './WlasciwosciObiektu'
@@ -22,6 +24,10 @@ import { pobierzMenedzeraPdf, zwolnijNieuzywaneMenedzeryPdf } from './podglad/me
 /** Po edycji lokalny renderer dostaje chwilę spokoju, by nie startować pełnego eksportu przy każdym zapisie. */
 const OPOZNIENIE_RENDERU_PO_EDYCJI_MS = 1200
 
+/** Pierwsze slajdy renderujemy osobno i najpierw: użytkownik widzi wierny podgląd, zanim powstanie PDF całej prezentacji. */
+const LICZBA_SLAJDOW_WSTEPNYCH = 3
+
+type WstepnyRender = { model: ModelPptx; bufor: ArrayBuffer; liczba: number; uwagi: string[]; silnik?: 'PowerPoint' | 'LibreOffice' }
 export type RenderPodgladu = { model: ModelPptx; bufor: ArrayBuffer; uwagi: string[]; klucz?: number; silnik?: 'PowerPoint' | 'LibreOffice' }
 
 export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZajety, ustawZajety, rendery, odbierzRender, pobierzDane }: {
@@ -52,6 +58,8 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
   const [renderowanie, ustawRenderowanie] = useState(false)
   const [czyRenderLokalny, ustawCzyRenderLokalny] = useState(false)
   const [automatycznyRender, ustawAutomatycznyRender] = useState<{ model: ModelPptx; blad?: string }>()
+  const [wstepnyRender, ustawWstepnyRender] = useState<WstepnyRender>()
+  const wstepnyModel = useRef<ModelPptx | null>(null)
   const renderWToku = useRef<Promise<void> | null>(null)
   const [szerokoscMiniatur, ustawSzerokoscMiniatur] = useState(130)
   const [szerokoscWlasciwosci, ustawSzerokoscWlasciwosci] = useState(280)
@@ -73,6 +81,8 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
   const przestarzalyPdf = rendery.find((render) => render.model !== dane.model && render.model !== dane.oryginal) ?? oryginalnyPdf
   const czyPorownanie = dane.tryb === 'PORÓWNAWCZY'
   const pdfPodgladu = czyPorownanie ? aktualnyPdf : aktualnyPdf ?? przestarzalyPdf
+  const wstepnyPdf = !czyPorownanie && !pdfPodgladu && wstepnyRender?.model === dane.model ? wstepnyRender : undefined
+  const pdfDoObrazu = pdfPodgladu ?? wstepnyPdf
   const czyPelny = dane.tryb === 'PEŁNOEKRANOWY'
   const czyWiernePorownanie = Boolean(aktualnyPdf && oryginalnyPdf)
   const zajety = czyZajety || renderowanie
@@ -85,7 +95,9 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
   const widoczne = useMemo(() => widoczneIndeksySlajdow(liczbaSlajdow, tylkoDoKontroli ? doKontroli : null, dane.indeksSlajdu), [liczbaSlajdow, tylkoDoKontroli, doKontroli, dane.indeksSlajdu])
   const poprzedniWidoczny = sasiedniWidoczny(widoczne, dane.indeksSlajdu, -1)
   const nastepnyWidoczny = sasiedniWidoczny(widoczne, dane.indeksSlajdu, 1)
-  const menedzerMiniatur = pdfPodgladu?.bufor ? pobierzMenedzeraPdf(pdfPodgladu.bufor, slajd.szerokosc / slajd.wysokosc) : undefined
+  const menedzerMiniatur = pdfDoObrazu?.bufor ? pobierzMenedzeraPdf(pdfDoObrazu.bufor, slajd.szerokosc / slajd.wysokosc) : undefined
+  const propozycje = useMemo(() => dane.oryginal ? wyznaczPropozycje(dane.oryginal) : [], [dane.oryginal])
+  const wdrozone = useMemo(() => dane.model ? wdrozonePropozycje(propozycje, dane.model) : new Set<string>(), [propozycje, dane.model])
   const celRenderu = !aktualnyPdf ? dane.model : czyPorownanie && !oryginalnyPdf ? dane.oryginal : null
 
   useEffect(() => {
@@ -103,10 +115,23 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       await renderWToku.current
       if (!aktualne) return
       ustawAutomatycznyRender({ model: celRenderu })
-      const zadanie = renderujPptxDoPdf(celRenderu).then((wynik) => {
+      const czyWstepny = celRenderu === dane.model && !czyPorownanie && !przestarzalyPdf
+        && celRenderu.slajdy.length > LICZBA_SLAJDOW_WSTEPNYCH + 1 && wstepnyModel.current !== celRenderu
+      const zadanie = (async () => {
+        if (czyWstepny) {
+          wstepnyModel.current = celRenderu
+          try {
+            const wstepny = await renderujPoczatekPptxDoPdf(celRenderu, LICZBA_SLAJDOW_WSTEPNYCH)
+            ustawWstepnyRender({ model: celRenderu, liczba: LICZBA_SLAJDOW_WSTEPNYCH, ...wstepny })
+          } catch (przyczyna) {
+            // Szybki podgląd jest dodatkiem: błąd nie blokuje pełnego renderu.
+            console.warn('[Poprawiacz prezentacji] Szybki render pierwszych slajdów', przyczyna)
+          }
+          if (!aktualne) return
+        }
         // Wynik trafia do stanu także wtedy, gdy użytkownik zdążył edytować dalej: starszy render jest lepszy niż brak obrazu.
-        odbierzRender({ model: celRenderu, ...wynik })
-      }).catch((przyczyna: unknown) => {
+        odbierzRender({ model: celRenderu, ...await renderujPptxDoPdf(celRenderu) })
+      })().catch((przyczyna: unknown) => {
         if (!aktualne) return
         const blad = przyczyna instanceof Error ? przyczyna.message : 'Nie udało się wyrenderować PPTX.'
         console.error('[Poprawiacz prezentacji] Renderowanie podglądu', blad)
@@ -117,11 +142,13 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       if (renderWToku.current === zadanie) renderWToku.current = null
     }, przestarzalyPdf && celRenderu === dane.model ? OPOZNIENIE_RENDERU_PO_EDYCJI_MS : 350)
     return () => { aktualne = false; window.clearTimeout(opoznienie) }
-  }, [celRenderu, czyRenderLokalny, odbierzRender, przestarzalyPdf, dane.model])
+  }, [celRenderu, czyRenderLokalny, odbierzRender, przestarzalyPdf, dane.model, czyPorownanie])
 
   useEffect(() => {
-    zwolnijNieuzywaneMenedzeryPdf(rendery.map((render) => render.bufor))
-  }, [rendery])
+    // Wstępny render pierwszych slajdów jest zwalniany, gdy powstał pełny PDF bieżącej wersji.
+    const wstepny = wstepnyRender && !aktualnyPdf ? [wstepnyRender.bufor] : []
+    zwolnijNieuzywaneMenedzeryPdf([...rendery.map((render) => render.bufor), ...wstepny])
+  }, [rendery, wstepnyRender, aktualnyPdf])
   useEffect(() => {
     const kontrola = zadania.current
     return () => { kontrola.numer++; zwolnijNieuzywaneMenedzeryPdf([]) }
@@ -190,10 +217,22 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
     const cel = numery.find((numer) => numer - 1 > dane.indeksSlajdu) ?? numery[0]
     if (cel !== undefined) wyslij({ typ: 'SLAJD', indeks: cel - 1 })
   }
+  function przelaczPropozycje(propozycja: PropozycjaPoprawki, czyWdrozona: boolean) {
+    void wykonaj(async () => {
+      // Model czytamy w chwili zapisu: wcześniejsza operacja w tle mogła go już zmienić.
+      const aktualne = pobierzDane(), model = aktualne.model!
+      const cel = model.slajdy.find((pozycja) => pozycja.czesc === propozycja.problem.czesc)
+      if (!cel || !propozycja.tozsamosc) throw new Error('Nie odnaleziono obiektu poprawki.')
+      const zmiana = czyWdrozona ? { id: propozycja.tozsamosc, przywroc: true } : { id: propozycja.tozsamosc, usun: true }
+      await zapisz(await edytujSlajd(model, cel, [zmiana], aktualne.oryginal?.slajdy.find((pozycja) => pozycja.czesc === cel.czesc), aktualne.oryginal ?? undefined),
+        czyWdrozona ? 'Przywrócenie poprawki' : 'Wdrożenie poprawki')
+    })
+  }
   function zmienTryb(tryb: TrybPrezentacji) { wyslij({ typ: 'TRYB', tryb }); ustawBlad('') }
   function podglad(wersja: SlajdPptx, czyOryginal = false) {
-    const render = czyOryginal ? oryginalnyPdf : pdfPodgladu
-    const bufor = czyPorownanie && !czyWiernePorownanie ? undefined : render?.bufor
+    const render = czyOryginal ? oryginalnyPdf : pdfDoObrazu
+    const poza = render === wstepnyPdf && wstepnyPdf !== undefined && slajd.numer > wstepnyPdf.liczba
+    const bufor = (czyPorownanie && !czyWiernePorownanie) || poza ? undefined : render?.bufor
     const menedzer = bufor ? pobierzMenedzeraPdf(bufor, slajd.szerokosc / slajd.wysokosc) : undefined
     const podstawa = czyOryginal ? undefined : render?.model.slajdy.find((pozycja) => pozycja.czesc === slajd.czesc)
     const podswietleniaRoznic = rozniceWidoczne && (czyOryginal ? oryginalWidoczny : aktualnyWidoczny)
@@ -248,7 +287,7 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
     </div>
     {blad && <p role="alert">{blad}</p>}
     {tylkoDoKontroli && !doKontroli.size && <p role="status">Żaden slajd nie wymaga uwagi — ukryto wszystkie poprawne slajdy.</p>}
-    <p role="status">{czyPorownanie ? czyWiernePorownanie ? 'Obie wersje: render PDF.' : 'Obie wersje: podgląd strukturalny — wygląd uproszczony. Wczytaj PDF obu wersji do dokładnej inspekcji.' : aktualnyPdf ? `Podgląd PDF aktualnej wersji${aktualnyPdf.silnik ? ` (${aktualnyPdf.silnik})` : ''}.` : 'Podgląd strukturalny: uproszczony widok tekstów, obrazów, efektów i wzorców.'} {renderowanie ? 'Przetwarzanie…' : ''}</p>
+    <p role="status">{czyPorownanie ? czyWiernePorownanie ? 'Obie wersje: render PDF.' : 'Obie wersje: podgląd strukturalny — wygląd uproszczony. Wczytaj PDF obu wersji do dokładnej inspekcji.' : aktualnyPdf ? `Podgląd PDF aktualnej wersji${aktualnyPdf.silnik ? ` (${aktualnyPdf.silnik})` : ''}.` : wstepnyPdf ? `Podgląd PDF pierwszych ${wstepnyPdf.liczba} slajdów — pozostałe doczytują się w tle.` : 'Podgląd strukturalny: uproszczony widok tekstów, obrazów, efektów i wzorców.'} {renderowanie ? 'Przetwarzanie…' : ''}</p>
     {celRenderu && automatycznyRender?.model === celRenderu && (automatycznyRender.blad
       ? <p role="alert">{automatycznyRender.blad} Ponów renderowanie lub wczytaj PDF w sekcji „Renderowanie podglądu”.</p>
       : <p role="status">Renderowanie PPTX lokalnie…</p>)}
@@ -312,6 +351,8 @@ export default function TrybyPrezentacji({ dane, wyslij, zapisz, historia, czyZa
       </div>}
     </div>
     {!czyPelny && <>
+      {dane.oryginal && <PanelPropozycjiPoprawek propozycje={propozycje} wdrozone={wdrozone} czyZajety={zajety}
+        otworzSlajd={(numer) => wyslij({ typ: 'SLAJD', indeks: numer - 1 })} przelacz={przelaczPropozycje} />}
       <details><summary>Renderowanie podglądu</summary>
         <p>Ręcznie wczytany PDF jest sprawdzany pod kątem liczby stron. Zgodność treści i kolejności wymaga kontroli użytkownika. Porównuj PDF wygenerowane tym samym rendererem.</p>
         {([['oryginal', 'oryginału', dane.oryginal], ['aktualny', 'aktualnej wersji', dane.model]] as const).map(([klucz, etykieta, model]) => model && <div key={klucz}>

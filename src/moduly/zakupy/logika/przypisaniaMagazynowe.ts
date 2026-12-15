@@ -31,7 +31,7 @@ export function normalizujDaneMagazynowe(wartosc: unknown, lokalizacje: Lokaliza
   }
   const maLokalizacje = (id: unknown) => lokalizacje.some((lokalizacja) => lokalizacja.id === id)
   for (const produkt of lista('produkty')) {
-    if (!tekst(produkt, 'nazwa') || !tekst(produkt, 'jednostkaMiary') || !['MATERIAL_ZUZYWALNY', 'SPRZET'].includes(String(produkt.rodzaj)) || !['ILOSCIOWY', 'EGZEMPLARZOWY'].includes(String(produkt.sposobEwidencji)) || typeof produkt.czyAktywny !== 'boolean' || ['stanMinimalny', 'stanDocelowy'].some((klucz) => produkt[klucz] !== undefined && !liczba(produkt[klucz]))) throw new Error('Nieprawidłowy produkt.')
+    if (!tekst(produkt, 'nazwa') || !tekst(produkt, 'jednostkaMiary') || !['MATERIAL_ZUZYWALNY', 'SPRZET'].includes(String(produkt.rodzaj)) || !['ILOSCIOWY', 'EGZEMPLARZOWY'].includes(String(produkt.sposobEwidencji)) || typeof produkt.czyAktywny !== 'boolean' || (produkt.grupaProduktuId !== undefined && !tekst(produkt, 'grupaProduktuId')) || ['stanMinimalny', 'stanDocelowy'].some((klucz) => produkt[klucz] !== undefined && !liczba(produkt[klucz]))) throw new Error('Nieprawidłowy produkt.')
   }
   for (const wariant of lista('wariantyProduktow')) {
     if (!maProdukt({ produktId: wariant.produktId }) || !tekst(wariant, 'nazwa') || typeof wariant.czyAktywny !== 'boolean' || !wariant.cechy || typeof wariant.cechy !== 'object' || Array.isArray(wariant.cechy) || !Object.values(wariant.cechy).every((cecha) => typeof cecha === 'string') || ['stanMinimalny', 'stanDocelowy'].some((klucz) => wariant[klucz] !== undefined && !liczba(wariant[klucz]))) throw new Error('Nieprawidłowy wariant lub jego produkt.')

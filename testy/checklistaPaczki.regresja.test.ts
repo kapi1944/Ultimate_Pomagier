@@ -8,7 +8,7 @@ import { poczatkoweDaneFormularza, poczatkowaGrupa, poczatkowiAdresaci } from '.
 import { parsujMailaSzczegolow } from '../src/moduly/zamkniete/szczegoly_organizacyjne/uslugi/parserMailaSzczegolow.ts'
 import { zapiszWersjeRobocza, opublikujWersjeRobocza } from '../src/moduly/zamkniete/szczegoly_organizacyjne/uslugi/magazynWersjiRoboczych.ts'
 import type { WersjaRoboczaGeneratora } from '../src/moduly/zamkniete/szczegoly_organizacyjne/typy.ts'
-import { zastosujDyspozycjeMaterialoweChecklisty, potwierdzIloscDyspozycji } from '../src/moduly/dokumenty/generatory/checklisty_paczek/dyspozycjeChecklistyPaczki.ts'
+import { zastosujDyspozycjeMaterialoweChecklisty, potwierdzIloscDyspozycji, potwierdzPelnyKomplet, pobierzUwagiDoWydruku } from '../src/moduly/dokumenty/generatory/checklisty_paczek/dyspozycjeChecklistyPaczki.ts'
 import { zbudujNazweEksportowanegoDokumentu, utworzIdentyfikatorDokumentu } from '../src/wspolne/dokumenty/nazwyDokumentow.ts'
 import { repozytoriumWspolnychDokumentow } from '../src/wspolne/dokumenty/rejestrDokumentow.ts'
 import { zakodujAdresEtykiety } from '../src/moduly/dokumenty/generatory/checklisty_paczek/kodQrEtykiety.ts'
@@ -525,16 +525,17 @@ test('wydruk grupuje aktywne pozycje kategorii i zachowuje pionową checklistę 
 })
 
 
-test('checklista prezentuje faktyczną ilość przed oczekiwaną i tabelę danych szkolenia', () => {
+test('wydruk checklisty prezentuje tylko wymaganą ilość i tabelę danych szkolenia', () => {
   const dane = utworzDomyslneDaneChecklisty({ identyfikator: 'test', numerDzienny: 1 })
   const certyfikaty = pobierzPozycje(dane, 'Certyfikaty / Dyplomy')
   certyfikaty.iloscPrzygotowana = 10
   assert.equal(pobierzIloscPozycji(certyfikaty, 12, 1).koncowa, 12)
   assert.equal(certyfikaty.iloscPrzygotowana, 10)
   const widok = readFileSync(new URL('../src/moduly/dokumenty/generatory/checklisty_paczek/WidokChecklistPaczek.tsx', import.meta.url), 'utf8')
-  assert.match(widok, /<strong>\{pozycja.iloscPrzygotowana \?\? '—'\}<\/strong><small>\/ z /)
-  assert.match(widok, /Przygotowane \/ wymagane/)
-  assert.equal(widok.match(/<IlosciPozycji /g)?.length, 1)
+  assert.match(widok, /<th scope="col">Wymagana ilość<\/th>/)
+  assert.doesNotMatch(widok, /Przygotowane \/ wymagane/)
+  assert.equal(pobierzUwagiDoWydruku('Wydruk do przygotowania. Propozycja ilości: 6 egz. — wymaga potwierdzenia.'), '')
+  assert.equal(pobierzUwagiDoWydruku('Wydruk do przygotowania. Kolor, dwustronnie.'), 'Kolor, dwustronnie.')
   assert.match(widok, /aria-label=\{`Ilość wymagana: /)
   assert.match(widok, /aria-label=\{`Ilość przygotowana: /)
   assert.match(widok, /aria-label="Dane szkolenia"/)
@@ -1037,4 +1038,20 @@ test('etykieta grupuje kolejne wiersze kategorii naprzemiennym odcieniem bez zmi
   assert.equal(uniwersalna.pozycje.find((pozycja) => pozycja.nazwa === 'Materiały promocyjne')?.kategoria, 'Gadżety')
   const grupy = oznaczGrupyKategorii([{ id: 'a', nazwa: 'A' }, { id: 'b', nazwa: 'B', czyUkryta: true }, { id: 'c', nazwa: 'C' }], (pozycja) => pozycja.nazwa === 'C' ? 'X' : pozycja.nazwa)
   assert.deepEqual(grupy.map((pozycja) => [pozycja.odcienKategorii, pozycja.czyPoczatekKategorii]), [[0, false], [0, false], [1, true]], 'ukryty wiersz nie tworzy grupy')
+})
+
+test('jedno kliknięcie potwierdza komplet bez ręcznego liczenia, ale nie omija konfliktu z mailem', () => {
+  magazyn.clear()
+  const dokument = utworzChecklistePaczkiZeZrodla(kontekstWersji(utworzWersjeZMailem()), 'grupa-1', daneZrodla(), 'autor')!
+  const dane = dokument.daneDokumentu
+  const pozycjaId = pobierzPozycje(dane, 'Materiały dodatkowe').id
+  const wynik = potwierdzPelnyKomplet(dane, pozycjaId)
+  const pozycja = pobierzPozycje(wynik, 'Materiały dodatkowe')
+  assert.equal(pozycja.iloscPrzygotowana, 30)
+  assert.equal(pozycja.statusGotowosci, 'GOTOWE')
+  assert.equal(pozycja.importDyspozycji!.czyIloscWymagaPotwierdzenia, false)
+  assert.equal(pobierzStanKompletowaniaPozycji(wynik, pozycja).czyGotowa, true)
+
+  pobierzPozycje(dane, 'Materiały dodatkowe').importDyspozycji!.czyKonfliktReczny = true
+  assert.equal(potwierdzPelnyKomplet(dane, pozycjaId), dane)
 })

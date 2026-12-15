@@ -11,7 +11,7 @@ import { zbudujNazweEksportowanegoDokumentu } from '../../../../wspolne/dokument
 import { zbudujKontekstZeSzczegolow } from '../../../../wspolne/integracje/szczegolyDoDokumentow'
 import ImporterDanychSzkoleniaZMaila from '../../../../wspolne/import/ImporterDanychSzkoleniaZMaila'
 import { odczytajWartosciChecklistyDoImportu, polaMailaObslugiwanePrzezChecklistePaczek, zastosujMailaDoChecklisty } from './importMailaDoChecklisty'
-import { czyMoznaImportowacDyspozycje, potwierdzIloscDyspozycji, zastosujDyspozycjeMaterialoweChecklisty } from './dyspozycjeChecklistyPaczki'
+import { czyMoznaImportowacDyspozycje, potwierdzIloscDyspozycji, potwierdzPelnyKomplet, pobierzUwagiDoWydruku, zastosujDyspozycjeMaterialoweChecklisty } from './dyspozycjeChecklistyPaczki'
 import { pobierzKluczKoloruKategorii, normalizujLiczbeKompletow, pobierzLiczbeKompletowPaczki, pobierzPostepKompletowaniaPaczki, pobierzStanKompletowaniaPozycji, ustawPotwierdzenieKompletuPozycji, ustawStatusOperacyjnyPaczki, zmienIloscPrzygotowanaPozycji } from './modelChecklistyPaczki'
 import { normalizujDaneChecklisty, czyMoznaEksportowacCheckliste, pobierzDaneSzkoleniaChecklisty, przeniesPozycjeWObrebieKategorii, czyMoznaFinalizowacCheckliste, czyPozycjaJestAktywna, duplikujPaczkeChecklisty, formatujDateDoWydruku, formatujIloscPozycji, pobierzIloscPozycji, zastosujSzablonChecklistyPaczki, zastosujWariantMaterialowOnline, utworzBlokiSzablonuChecklistyPaczki, utworzNowaPaczkeChecklisty, utworzNowaPozycjeChecklisty, utworzSzablonChecklistyPaczki, type DaneChecklistyPaczki, type PaczkaChecklisty, type PozycjaChecklisty, type TypZalacznikaChecklisty } from './modelChecklistyPaczki'
 import { pobierzSzablonyChecklistPaczek, zapiszNowySzablonChecklisty } from './szablonyChecklistPaczek'
@@ -40,11 +40,6 @@ const dni = (dane: DaneChecklistyPaczki) => new Set(pobierzDaneSzkoleniaChecklis
 const otworz = (id: string) => { const parametry = window.location.search; window.history.pushState({}, '', `/dokumenty/checklisty-paczek/${encodeURIComponent(id)}${parametry}`); window.dispatchEvent(new PopStateEvent('popstate')) }
 const zmienPozycje = (dane: DaneChecklistyPaczki, id: string, zmiana: (pozycja: PozycjaChecklisty) => PozycjaChecklisty) => ({ ...dane, pozycje: dane.pozycje.map((pozycja) => pozycja.id === id ? zmiana(pozycja) : pozycja) })
 const pobierzDaneZrodlowe = (szczegoly: ReturnType<typeof pobierzSzczegolyDoChecklisty>[number]): DaneZrodlaChecklisty => ({ opiekunId: szczegoly.opiekunId, finansowanie: szczegoly.dane.dodatkoweWymogi.kfs ? 'KFS' : '', odbiorca: { ...szczegoly.dane.odbiorcaPaczki, zrodloPropozycji: 'Szczegóły organizacyjne' }, logotypy: szczegoly.dane.logotypy.nazwaPliku ? [{ nazwa: szczegoly.dane.logotypy.nazwaPliku, podglad: szczegoly.dane.logotypy.podglad }] : [] })
-
-function IlosciPozycji({ pozycja, uczestnicy, liczbaDni }: { pozycja: PozycjaChecklisty; uczestnicy: number; liczbaDni: number }) {
-  if (pozycja.czyOnline) return <span>Online</span>
-  return <span className="checklista-paczki__porownanie-ilosci"><strong>{pozycja.iloscPrzygotowana ?? '—'}</strong><small>/ z {formatujIloscPozycji(pozycja, uczestnicy, liczbaDni)}</small></span>
-}
 
 function EtykietaDanych({ ikona, tekst }: { ikona: 'szkolenie' | 'osoby' | 'firma' | 'termin' | 'lokalizacja' | 'podpis'; tekst: string }) {
   const sciezki = {
@@ -101,7 +96,8 @@ function Pozycja({ dane, pozycja, zablokowana, zapisz, przeniesNa }: { dane: Dan
   const indeks = pozostale.findIndex((obecna) => obecna.id === pozycja.id)
   const przesun = (kierunek: -1 | 1) => zapisz(przeniesPozycjeWObrebieKategorii(dane, pozycja.id, kierunek), 'Zmieniono kolejność pozycji.')
   const ostrzezenie = pozycja.importDyspozycji?.czyIloscWymagaPotwierdzenia ? 'Potwierdź ilość' : pozycja.importDyspozycji?.czyKonfliktReczny ? 'Konflikt z mailem' : pozycja.importDyspozycji?.dyspozycja.status === 'niepewne' ? 'Sprawdź dyspozycję' : ''
-  const status = pozycja.czyOnline ? 'Online' : !stan.czyDoPakowania ? 'Poza paczką' : stan.czyGotowa ? 'Komplet' : stan.brakujacaIlosc ? `Brakuje ${stan.brakujacaIlosc}` : 'Potwierdź komplet'
+  const czyMoznaPotwierdzic = potwierdzPelnyKomplet(dane, pozycja.id) !== dane
+  const status = pozycja.czyOnline ? 'Online' : !stan.czyDoPakowania ? 'Poza paczką' : stan.czyGotowa ? 'Komplet' : czyMoznaPotwierdzic ? 'Potwierdź komplet' : ostrzezenie || 'Potwierdź komplet'
   return <tbody onDragOver={(zdarzenie) => { if (!zablokowana) zdarzenie.preventDefault() }} onDrop={(zdarzenie) => { zdarzenie.preventDefault(); if (!zablokowana) przeniesNa(zdarzenie.dataTransfer.getData('text/x-pozycja-checklisty'), pozycja.id) }}>
     <tr className="checklista-paczki__material" data-gotowa={stan.czyGotowa}>
       <td><button type="button" className="checklista-paczki__uchwyt" draggable={!zablokowana} disabled={zablokowana} aria-label={`Zmień kolejność: ${pozycja.nazwa}`} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" aria-describedby="instrukcja-kolejnosci-materialow" onDragStart={(zdarzenie) => { zdarzenie.dataTransfer.setData('text/x-pozycja-checklisty', pozycja.id); zdarzenie.dataTransfer.effectAllowed = 'move' }} onKeyDown={(zdarzenie) => {
@@ -111,14 +107,16 @@ function Pozycja({ dane, pozycja, zablokowana, zapisz, przeniesNa }: { dane: Dan
         {ostrzezenie && <button type="button" className="checklista-paczki__sygnal" onClick={() => ustawSzczegoly(true)}>{ostrzezenie}</button>}{opiszDyspozycje(pozycja) && <small>{opiszDyspozycje(pozycja)}</small>}</td>
       <td><input aria-label={`Ilość wymagana: ${pozycja.nazwa}`} disabled={zablokowana || pozycja.czyOnline} min="0" type="number" placeholder={String(stan.wymaganaIlosc)} value={pozycja.nadpisanieReczne ?? ''} onChange={(zdarzenie) => zmien((obecna) => ({ ...obecna, nadpisanieReczne: zdarzenie.target.value === '' ? null : Math.max(0, Number(zdarzenie.target.value) || 0) }))} /></td>
       <td><input aria-label={`Ilość przygotowana: ${pozycja.nazwa}`} disabled={zablokowana || pozycja.czyOnline} min="0" type="number" value={pozycja.iloscPrzygotowana ?? ''} placeholder="—" onChange={(zdarzenie) => zapisz(zmienIloscPrzygotowanaPozycji(dane, pozycja.id, zdarzenie.target.value === '' ? null : Number(zdarzenie.target.value)), 'Zmieniono przygotowaną ilość pozycji.')} /></td>
-      <td><button aria-label={`Oznacz jako gotową: ${pozycja.nazwa}`} aria-describedby={'stan-' + pozycja.id} className="checklista-paczki__status-materialu" aria-pressed={stan.czyGotowa} disabled={zablokowana || (!stan.czyGotowa && !stan.czyMoznaPotwierdzic)} type="button" onClick={() => zapisz(ustawPotwierdzenieKompletuPozycji(dane, pozycja.id, !stan.czyGotowa), 'Zmieniono potwierdzenie kompletu pozycji.')}><span id={'stan-' + pozycja.id}>{status}</span></button></td>
+      <td><button aria-label={`Oznacz jako gotową: ${pozycja.nazwa}`} aria-describedby={'stan-' + pozycja.id} className="checklista-paczki__status-materialu" aria-pressed={stan.czyGotowa} disabled={zablokowana || (!stan.czyGotowa && !czyMoznaPotwierdzic)} type="button" onClick={() => zapisz(stan.czyGotowa ? ustawPotwierdzenieKompletuPozycji(dane, pozycja.id, false) : potwierdzPelnyKomplet(dane, pozycja.id), 'Zmieniono potwierdzenie kompletu pozycji.')}><span id={'stan-' + pozycja.id}>{status}</span></button></td>
       <td className="checklista-paczki__akcje-materialu"><button type="button" aria-label={`Szczegóły: ${pozycja.nazwa}`} aria-expanded={szczegoly} aria-controls={'szczegoly-' + pozycja.id} onClick={() => ustawSzczegoly(!szczegoly)}>Szczegóły</button>
+        <button type="button" className="checklista-paczki__usun-materialu" disabled={zablokowana} aria-label={`Usuń: ${pozycja.nazwa}`} title="Usuń pozycję" onClick={() => {
+          if (window.confirm(`Usunąć z checklisty pozycję: ${pozycja.nazwa}?`)) zapisz({ ...dane, pozycje: dane.pozycje.filter((obecna) => obecna.id !== pozycja.id) }, 'Usunięto pozycję.')
+        }}>✕</button>
         <div className="checklista-paczki__menu-materialu" onBlur={(zdarzenie) => { if (!zdarzenie.currentTarget.contains(zdarzenie.relatedTarget)) ustawMenu(false) }} onKeyDown={(zdarzenie) => { if (zdarzenie.key === 'Escape') { ustawMenu(false); zdarzenie.currentTarget.querySelector('button')?.focus() } }}>
           <button type="button" aria-label={`Akcje: ${pozycja.nazwa}`} aria-expanded={menu} aria-controls={'akcje-' + pozycja.id} onClick={() => ustawMenu(!menu)}>⋯</button>
           {menu && <div id={'akcje-' + pozycja.id} className="checklista-paczki__menu-akcje">
             <button type="button" disabled={zablokowana || indeks === 0} aria-label={`W górę: ${pozycja.nazwa}`} onClick={() => przesun(-1)}>Przenieś wyżej</button>
             <button type="button" disabled={zablokowana || indeks === pozostale.length - 1} aria-label={`W dół: ${pozycja.nazwa}`} onClick={() => przesun(1)}>Przenieś niżej</button>
-            <button disabled={zablokowana} type="button" aria-label={`Usuń: ${pozycja.nazwa}`} onClick={() => zapisz({ ...dane, pozycje: dane.pozycje.filter((obecna) => obecna.id !== pozycja.id) }, 'Usunięto pozycję.')}>Usuń</button>
           </div>}
         </div>
       </td>
@@ -189,7 +187,7 @@ function PozycjaKompletowania({ dane, pozycja, zablokowana, zapisz }: { dane: Da
       </div>
       <div className="checklista-paczki__potwierdzenie-pozycji">
         <p role="status">{stan.brakujacaIlosc ? `Brakuje ${stan.brakujacaIlosc} egz.` : stan.czyGotowa ? 'Komplet potwierdzony' : 'Ilość przygotowana'}</p>
-        <button type="button" aria-pressed={stan.czyGotowa} disabled={zablokowana || (!stan.czyGotowa && !stan.czyMoznaPotwierdzic)} onClick={() => zapisz(ustawPotwierdzenieKompletuPozycji(dane, pozycja.id, !stan.czyGotowa), `${stan.czyGotowa ? 'Cofnięto' : 'Zapisano'} potwierdzenie kompletu: ${pozycja.nazwa} (${dane.paczki.find((paczka) => paczka.id === pozycja.paczkaId)?.nazwa}).`)} aria-label={stan.czyGotowa ? 'Cofnij potwierdzenie kompletu' : 'Potwierdź pełny komplet'}>{stan.czyGotowa ? 'Komplet ✓' : 'Potwierdź'}</button>
+        <button type="button" aria-pressed={stan.czyGotowa} disabled={zablokowana || (!stan.czyGotowa && potwierdzPelnyKomplet(dane, pozycja.id) === dane)} onClick={() => zapisz(stan.czyGotowa ? ustawPotwierdzenieKompletuPozycji(dane, pozycja.id, false) : potwierdzPelnyKomplet(dane, pozycja.id), `${stan.czyGotowa ? 'Cofnięto' : 'Zapisano'} potwierdzenie kompletu: ${pozycja.nazwa} (${dane.paczki.find((paczka) => paczka.id === pozycja.paczkaId)?.nazwa}).`)} aria-label={stan.czyGotowa ? 'Cofnij potwierdzenie kompletu' : 'Potwierdź pełny komplet'}>{stan.czyGotowa ? 'Komplet ✓' : 'Potwierdź'}</button>
       </div>
     </>}
   </article>
@@ -215,7 +213,7 @@ function PanelKompletowania({ dokumentId, dane, zablokowana, zapisz, odswiez, mo
     })}</div>
     <section id={'paczka-' + paczka.id} aria-label={`Kompletowanie: ${paczka.nazwa}`}>
       <div className="checklista-paczki__postep-naglowek"><h3>{paczka.nazwa}</h3><p role="status">{postep.liczbaGotowych}/{postep.liczbaWymaganych} pozycji · {postep.procent}%</p></div><progress aria-label={`Postęp: ${paczka.nazwa}`} max="100" value={postep.procent} /><p>Status operacyjny: {({ ROBOCZA: 'Wymaga przygotowania', W_PRZYGOTOWANIU: 'W trakcie kompletowania', GOTOWA: 'Gotowa', WYSŁANA: 'Wysłana' })[paczka.statusOperacyjny]} · Liczba kompletów: {pobierzLiczbeKompletowPaczki(dane, paczka.id)}</p>
-      <p>Po przeliczeniu egzemplarzy potwierdź komplet przyciskiem w wierszu.</p>
+      <p>Przycisk w wierszu potwierdza pełny komplet i uzupełnia wymaganą liczbę egzemplarzy.</p>
       {[...dane.kategorie].sort((pierwsza, druga) => pierwsza.kolejnosc - druga.kolejnosc).map((kategoria) => {
         const nalezace = pozycje.filter((pozycja) => pozycja.kategoriaId === kategoria.id).sort((pierwsza, druga) => pierwsza.kolejnosc - druga.kolejnosc)
         return <details className="checklista-paczki__kategoria-kompletowania" key={paczka.id + kategoria.id} open>
@@ -257,7 +255,7 @@ export function Druk({ obszar, dane, zasoby, blokId, tryb, ustawBlok, zmienBlok 
 </table>
 {[...dane.paczki].sort((a, b) => a.kolejnosc - b.kolejnosc).map((paczka) => <section className="checklista-paczki__wydruk-paczka" key={paczka.id}><h2>{paczka.nazwa}{paczka.liczbaKompletow !== null && <small className="checklista-paczki__wydruk-komplety">{` · Komplety: ${paczka.liczbaKompletow}`}</small>}</h2><table className="checklista-paczki__wydruk-tabela-materialow">
   <colgroup><col style={{ width: '18%' }} /><col style={{ width: '32%' }} /><col style={{ width: '19%' }} /><col style={{ width: '31%' }} /></colgroup>
-  <thead><tr><th scope="col">Kategoria</th><th scope="col">Pozycja</th><th scope="col">Przygotowane / wymagane</th><th scope="col">Uwagi</th></tr></thead>
+  <thead><tr><th scope="col">Kategoria</th><th scope="col">Pozycja</th><th scope="col">Wymagana ilość</th><th scope="col">Uwagi</th></tr></thead>
   {kategorie.map((kategoria) => {
     const aktywnePozycje = dane.pozycje.filter((pozycja) => pozycja.paczkaId === paczka.id && pozycja.kategoriaId === kategoria.id && czyPozycjaJestAktywna(pozycja))
     if (!aktywnePozycje.length) return null
@@ -267,8 +265,8 @@ export function Druk({ obszar, dane, zasoby, blokId, tryb, ustawBlok, zmienBlok 
           ? <th scope="rowgroup" className="checklista-paczki__wydruk-kategoria">{kategoria.nazwa}</th>
           : <td className="checklista-paczki__wydruk-kategoria" />}
         <td>{pozycja.nazwa}</td>
-        <td className="checklista-paczki__wydruk-ilosc"><IlosciPozycji pozycja={pozycja} uczestnicy={paczka.liczbaKompletow ?? uczestnicy} liczbaDni={dni(dane)} /></td>
-        <td className="checklista-paczki__wydruk-uwagi">{pozycja.uwagiDrukowane}</td>
+        <td className="checklista-paczki__wydruk-ilosc">{pozycja.czyOnline ? 'Online' : formatujIloscPozycji(pozycja, paczka.liczbaKompletow ?? uczestnicy, dni(dane))}</td>
+        <td className="checklista-paczki__wydruk-uwagi">{pobierzUwagiDoWydruku(pozycja.uwagiDrukowane)}</td>
       </tr>)}
     </tbody>
   })}

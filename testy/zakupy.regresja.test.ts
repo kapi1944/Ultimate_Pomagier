@@ -7,6 +7,8 @@ import { podsekcjeZakupow, pobierzSciezkeZakupow, pobierzWidokZakupowZeSciezki }
 import { pozycjeMenu, pobierzSciezkeMenuDlaWidoku, pobierzIdRozwijalnychPozycji } from '../src/aplikacja/menu/pozycjeMenu'
 import { uzupelnijRegularnieKupowaneProdukty } from '../src/moduly/zakupy/dane/regularnieKupowaneProdukty'
 import { pobierzStanZakupow } from '../src/moduly/zakupy/uslugi/stanZakupow'
+import { grupyProduktow, pogrupujProdukty } from '../src/moduly/zakupy/logika/grupyProduktow'
+import { normalizujDaneMagazynowe, pusteDaneMagazynowe } from '../src/moduly/zakupy/logika/przypisaniaMagazynowe'
 
 test('ZAKUPY są zwijane pomiędzy narzędziami i kartotekami; siedem podsekcji ma trasy', () => {
   const indeks = pozycjeMenu.findIndex((pozycja) => pozycja.id === 'zakupy')
@@ -116,7 +118,38 @@ test('regularnie kupowane produkty nie dublują katalogu i nie nadpisują danych
   const reczny = { id: 'moj-papier', nazwa: ' papier a4 ', rodzaj: 'MATERIAL_ZUZYWALNY' as const, sposobEwidencji: 'ILOSCIOWY' as const, jednostkaMiary: 'karton', czyAktywny: true, stanMinimalny: 3 }
   const wynik = uzupelnijRegularnieKupowaneProdukty([reczny])
   assert.equal(wynik.length, 40)
-  assert.deepEqual(wynik[0], { ...reczny, czyRegularnieKupowany: true })
+  assert.deepEqual(wynik[0], { ...reczny, czyRegularnieKupowany: true, grupaProduktuId: 'papier-i-oprawa' })
   assert.deepEqual(uzupelnijRegularnieKupowaneProdukty(wynik), wynik)
   assert.equal(uzupelnijRegularnieKupowaneProdukty([{ ...reczny, czyRegularnieKupowany: false }])[0].czyRegularnieKupowany, false)
+})
+
+test('regularnie kupowane produkty mają grupy z arkusza SEMPER w jego kolejności', () => {
+  const katalog = uzupelnijRegularnieKupowaneProdukty([])
+  const grupy = pogrupujProdukty(katalog)
+  assert.deepEqual(grupy.map(({ grupa }) => grupa.id), grupyProduktow.map((grupa) => grupa.id))
+  assert.deepEqual(grupy.map(({ produkty }) => produkty.length), [6, 6, 11, 6, 11])
+  assert.equal(grupy.find(({ grupa }) => grupa.id === 'materialy-firmowe')?.produkty.at(-1)?.nazwa, 'Okładka IIST')
+  assert.equal(grupy.find(({ grupa }) => grupa.id === 'koperty-i-pakowanie')?.produkty.at(-1)?.nazwa, 'Taśma pakowa 3M Scotch 309 brązowa, 50 x 66')
+  assert.ok(grupy.find(({ grupa }) => grupa.id === 'grzbiety')?.produkty.every((produkt) => produkt.nazwa.startsWith('Grzbiety')))
+})
+
+test('grupy uzupełniają stare zapisy, nie nadpisują wyboru i nie gubią produktów spoza grup', () => {
+  const zapisanyPrzedGrupami = { id: 'regularny-karton-8-cm', nazwa: 'Karton 8 cm', rodzaj: 'MATERIAL_ZUZYWALNY' as const, sposobEwidencji: 'ILOSCIOWY' as const, jednostkaMiary: 'szt.', czyAktywny: true, czyRegularnieKupowany: true, stanMinimalny: 4 }
+  assert.deepEqual(uzupelnijRegularnieKupowaneProdukty([zapisanyPrzedGrupami])[0], { ...zapisanyPrzedGrupami, grupaProduktuId: 'kartony' })
+  const przeniesiony = { ...zapisanyPrzedGrupami, grupaProduktuId: 'koperty-i-pakowanie' }
+  assert.deepEqual(uzupelnijRegularnieKupowaneProdukty([przeniesiony])[0], przeniesiony)
+
+  const wlasny = { id: 'wlasny', nazwa: 'Laminator', rodzaj: 'SPRZET' as const, sposobEwidencji: 'EGZEMPLARZOWY' as const, jednostkaMiary: 'szt.', czyAktywny: true }
+  const nieznana = { ...wlasny, id: 'nieznana', nazwa: 'Toner', grupaProduktuId: 'grupa-z-przyszlosci' }
+  const grupy = pogrupujProdukty([wlasny, nieznana, przeniesiony])
+  assert.deepEqual(grupy.map(({ grupa }) => grupa.nazwa), ['Koperty i pakowanie', 'Pozostałe'])
+  assert.deepEqual(grupy[1].produkty.map((produkt) => produkt.id), ['wlasny', 'nieznana'])
+})
+
+test('zapis magazynu zachowuje grupę produktu i odrzuca nieprawidłową', () => {
+  const produkt = { id: 'p1', nazwa: 'Koperta', rodzaj: 'MATERIAL_ZUZYWALNY', sposobEwidencji: 'ILOSCIOWY', jednostkaMiary: 'szt.', czyAktywny: true, grupaProduktuId: 'koperty-i-pakowanie' }
+  assert.equal(normalizujDaneMagazynowe({ ...pusteDaneMagazynowe(), produkty: [produkt] }, []).produkty[0].grupaProduktuId, 'koperty-i-pakowanie')
+  for (const grupaProduktuId of ['', 7, null]) {
+    assert.throws(() => normalizujDaneMagazynowe({ ...pusteDaneMagazynowe(), produkty: [{ ...produkt, grupaProduktuId }] }, []), /Nieprawidłowy produkt/)
+  }
 })

@@ -198,3 +198,27 @@
 .prezentacja-miniatura .prezentacja-struktura { position: absolute; inset: 0; height: 100%; }
 .prezentacja-edycja-tekstu { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; box-sizing: border-box; margin: 0; padding: inherit; resize: none; overflow: auto; border: 0; outline: 2px solid #1674c4; outline-offset: -2px; font: inherit; line-height: inherit; color: inherit; white-space: pre-wrap; }
 .prezentacja-podglad__odswiezanie { position: absolute; top: 6px; right: 6px; z-index: 10001; margin: 0; padding: 3px 8px; border-radius: 4px; background: var(--ui-powierzchnia); color: var(--ui-tekst-drugi); font-size: 12px; opacity: .92; pointer-events: none; }
+
+/* Ikony, nagłówki paneli, pasek etapów i przyciski główne. */
+.poprawiacz-ikona { flex: none; width: 1.15em; height: 1.15em; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
+.poprawiacz-prezentacji button:has(> .poprawiacz-ikona) { display: inline-flex; align-items: center; gap: 8px; }
+.poprawiacz-panel__naglowek { display: flex; align-items: flex-start; gap: 12px; }
+.poprawiacz-panel__naglowek h2 { line-height: 1.3; }
+.poprawiacz-panel__naglowek .narzedzia__opis { margin-top: 4px; font-size: 0.9rem; }
+.poprawiacz-panel__ikona { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--ui-pole); border: 1px solid var(--ui-obramowanie); }
+.poprawiacz-panel__ikona .poprawiacz-ikona { width: 20px; height: 20px; vertical-align: 0; }
+.poprawiacz-prezentacji .poprawiacz-przycisk--glowny { background: var(--ui-akcent-mocny); border-color: var(--ui-tekst-drugi); font-weight: 700; }
+.poprawiacz-prezentacji .poprawiacz-przycisk--glowny:hover:not(:disabled) { border-color: var(--ui-tekst); filter: brightness(1.15); }
+.poprawiacz-prezentacji__etapy li { display: flex; align-items: center; gap: 8px; }
+.poprawiacz-prezentacji__numer-etapu { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; font-size: 0.75rem; }
+.poprawiacz-prezentacji__numer-etapu .poprawiacz-ikona { width: 14px; height: 14px; vertical-align: 0; }
+.poprawiacz-prezentacji__etapy [data-ukonczony] { color: var(--ui-tekst); }
+.poprawiacz-prezentacji__etapy [data-ukonczony] .poprawiacz-prezentacji__numer-etapu { background: var(--ui-akcent-mocny); }
+.poprawiacz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.prezentacja-propozycje__lista { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; display: grid; gap: 8px; }
+.prezentacja-propozycje__lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--ui-obramowanie); }
+.prezentacja-propozycje__opis { flex: 1 1 240px; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.prezentacja-propozycje__stan { color: var(--ui-tekst-drugi); }
+.prezentacja-propozycje li[data-wdrozona] .prezentacja-propozycje__stan { color: var(--ui-akcent); }
+.prezentacja-propozycje button { min-height: 44px; }

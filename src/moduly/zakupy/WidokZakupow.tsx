@@ -5,6 +5,7 @@ import { czyZapotrzebowanieZakupoweJestAktywne } from '../zamkniete/pulpit/logik
 import type { LokalizacjaMapy } from './modele/zakupy'
 import { pobierzStanZakupow } from './uslugi/stanZakupow'
 import { pobierzLokalizacjeMagazynowe } from './uslugi/magazynLokalizacji'
+import { pogrupujProdukty } from './logika/grupyProduktow'
 import WidokStanowMagazynowych from './magazyn/WidokStanowMagazynowych'
 import WidokMapyMagazynu from './magazyn/WidokMapyMagazynu'
 import PobranieZMagazynu from './magazyn/PobranieZMagazynu'
@@ -67,11 +68,16 @@ export default function WidokZakupow({ widok, ustawWidok }: {
         ) : widok === 'zakupy_katalog' ? (
           <>
             <h2>Regularnie kupowane produkty</h2>
-            <ul>
-              {stan.produkty.filter((produkt) => produkt.czyRegularnieKupowany && produkt.czyAktywny).map((produkt) => (
-                <li key={produkt.id}>{produkt.nazwa} ({produkt.jednostkaMiary})</li>
-              ))}
-            </ul>
+            {pogrupujProdukty(stan.produkty.filter((produkt) => produkt.czyRegularnieKupowany && produkt.czyAktywny)).map(({ grupa, produkty }) => (
+              <section key={grupa.id} className="zakupy__grupa-katalogu" aria-labelledby={`grupa-katalogu-${grupa.id}`}>
+                <h3 id={`grupa-katalogu-${grupa.id}`}>{grupa.nazwa}</h3>
+                <ul>
+                  {produkty.map((produkt) => (
+                    <li key={produkt.id}>{produkt.nazwa} ({produkt.jednostkaMiary})</li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </>
         ) : widok === 'zakupy_magazyn' ? <>
           <div className="zakupy__nawigacja" role="group" aria-label="Tryb magazynu">

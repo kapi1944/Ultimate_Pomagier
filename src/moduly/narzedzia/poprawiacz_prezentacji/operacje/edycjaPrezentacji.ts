@@ -15,6 +15,8 @@ export type ZmianaObiektu = {
   id: string; geometria?: GeometriaPptx; fragment?: { indeks: number; tekst: string }
   czcionka?: string; rozmiar?: number; kolor?: string; wyrownanie?: 'l' | 'ctr' | 'r' | 'just'
   odstep?: number; warstwa?: 'przod' | 'tyl'; przywroc?: boolean
+  /** Usuwa istniejący obiekt (wdrożenie propozycji poprawki). Cofa się przez `przywroc`. */
+  usun?: boolean
 }
 
 export async function edytujSlajd(model: ModelPptx, slajd: SlajdPptx, zmiany: ZmianaObiektu[], oryginal?: SlajdPptx, modelOryginalny?: ModelPptx) {
@@ -31,6 +33,11 @@ export async function edytujSlajd(model: ModelPptx, slajd: SlajdPptx, zmiany: Zm
     const pasujace = mapa.get(zmiana.id) ?? []
     if (pasujace.length > 1) throw new Error('Niejednoznaczna tożsamość obiektu. Nie zmieniono PPTX.')
     const obiekt = pasujace[0]
+    if (zmiana.usun) {
+      if (!obiekt?.element.parentNode) throw new Error('Nie odnaleziono wskazanego obiektu slajdu.')
+      if (czyObiektPowiazany(dokument, obiekt.id)) throw new Error('Obiekt jest używany przez animację lub połączenie. Nie usunięto obiektu.')
+      obiekt.element.parentNode.removeChild(obiekt.element); continue
+    }
     if (zmiana.przywroc) {
       const stare = staraMapa.get(zmiana.id) ?? []
       if (stare.length > 1) throw new Error('Niejednoznaczny oryginał.')
