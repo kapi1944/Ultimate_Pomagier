@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 export const kluczZnacznikaMagazynu = 'ultimatePomagier.magazyn.v1'
 const prefiksyAplikacji = ['ultimatePomagier.', 'ultimate-pomagier', 'szczegolyOrganizacyjne.']
 
-// Inwentarz kluczy znalezionych w src/ (stan 2026-12-10). `wzorzec` z `*` ukrywa część zmienną, np. ID użytkownika.
+// Inwentarz kluczy znalezionych w src/ (stan 2026-12-15). `wzorzec` z `*` ukrywa część zmienną, np. ID użytkownika.
 // status: AKTYWNY — kod zapisuje klucz; HISTORYCZNY — tylko odczyt starszych danych lub wpis na liście kopii; BEZ_ZAPISU — kod czyta, nikt nie zapisuje.
 export const inwentarzKluczy = [
   ['ultimatePomagier.rejestrDokumentow.v1', 'Dokumenty', 'AKTYWNY', 'wspolne/dokumenty/rejestrDokumentow.ts'],
@@ -73,6 +73,9 @@ export const inwentarzKluczy = [
   ['ultimate-pomagier.dyplomy.panel-ustawien-wysuwanie', 'Ustawienia i interfejs', 'AKTYWNY', 'generatory/dyplomy/WidokDyplomow.tsx'],
   ['ultimate-pomagier-aktywny-widok', 'Ustawienia i interfejs', 'AKTYWNY', 'aplikacja/layout/UkladAplikacji.tsx'],
   ['ultimatePomagier.prezentacje.kolor.v1.*', 'Ustawienia i interfejs', 'AKTYWNY', 'poprawiacz_prezentacji/modele/preferencjePodgladu.ts'],
+  ['ultimatePomagier.prezentacje.orientacjaOkladki.v1.*', 'Ustawienia i interfejs', 'AKTYWNY', 'poprawiacz_prezentacji/modele/preferencjePodgladu.ts'],
+  ['ultimatePomagier.podpowiedzTrwalosci.v1', 'Ustawienia i interfejs', 'AKTYWNY', 'wspolne/dane/trwaloscDanychPrzegladarki.ts'],
+  ['ultimate-pomagier.aktualizacja.odlozona-wersja', 'Ustawienia i interfejs', 'AKTYWNY', 'aplikacja/desktop/powiadomienieOAktualizacji.ts'],
   ['ultimatePomagier.wyszukiwanie.v1.*', 'Ustawienia i interfejs', 'AKTYWNY', 'aplikacja/wyszukiwanie/mechanizmWyszukiwania.ts'],
   ['ultimatePomagier.backup.ostatniPelny.v1', 'Kopie i operacje', 'AKTYWNY', 'wspolne/dane/backupDanych.ts'],
   ['ultimatePomagier.backup.lokalny.v1.indeks', 'Kopie i operacje', 'AKTYWNY', 'wspolne/dane/backupDanych.ts'],

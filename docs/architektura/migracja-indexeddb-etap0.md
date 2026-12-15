@@ -42,7 +42,7 @@ Limit zależy od hosta przeglądarki. Pomiar w przeglądarce podglądu Claude (C
 
 ## 3. Inwentarz — podsumowanie
 
-65 pozycji (klucze i wzorce), stan na `90dc4f3`:
+68 pozycji (klucze i wzorce), stan na 2026-12-15:
 
 | Obszar | Aktywne | Historyczne | Bez zapisu |
 |---|---:|---:|---:|
@@ -53,7 +53,7 @@ Limit zależy od hosta przeglądarki. Pomiar w przeglądarce podglądu Claude (C
 | Kartoteki | 4 | — | — |
 | Magazyn i zakupy | 1 | — | — |
 | Konta i sesja | 6 | — | 2 |
-| Ustawienia i interfejs | 15 | 1 | — |
+| Ustawienia i interfejs | 18 | 1 | — |
 | Kopie i operacje | 5 | 1 | — |
 
 Statusy:

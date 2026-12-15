@@ -88,7 +88,7 @@ Każdy etap jest osobnym PR z własnymi testami. Etapy 1 i 2 nie zmieniają dany
 - Hydratacja, kolejka zapisu, potwierdzenia, ponawianie, opróżnianie przy zamknięciu, `BroadcastChannel` i `navigator.locks` dla operacji wielokluczowych.
 - Kolejność startu w `main.tsx`: najpierw hydratacja, potem `odzyskajPrzerwaneOdtwarzanie`, odzyskiwanie E4 i `przygotujDaneDesktop`. Obecnie te kroki czytają `localStorage` przed czymkolwiek innym.
 - Komunikat o niepotwierdzonym zapisie w istniejącej warstwie powiadomień.
-- `navigator.storage.persist()` w wersji web. W WebView2 zachowanie trzeba sprawdzić w pilocie.
+- Trwałe przechowywanie w wersji web: istniejące `poprosOTrwaleDane()` z `trwaloscDanychPrzegladarki.ts` (bez drugiego mechanizmu). W WebView2 zachowanie trzeba sprawdzić w pilocie.
 - Testy Node z `fake-indexeddb`: zapis, odczyt, łączenie zapisów, błąd transakcji i ponowienie, dwa okna (dwie instancje fasady na jednej bazie).
 - Test przeglądarkowy: zapis, przeładowanie i odczyt, a do tego dwie karty.
 
