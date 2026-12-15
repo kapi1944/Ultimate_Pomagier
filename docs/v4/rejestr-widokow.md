@@ -114,9 +114,10 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | `src/App.tsx` | V4-02 | — | — | 0 |
 | `src/aplikacja/PodpowiedzTrwaloscDanych.tsx` | V4-02 | — | — | 1 |
 | `src/aplikacja/desktop/PanelAktualizacji.tsx` | V4-22 | V4-02 | — | 2 |
+| `src/aplikacja/desktop/BanerAktualizacji.tsx` | V4-22 | V4-02 | — | 1 |
 | `src/aplikacja/wyszukiwanie/WyszukiwarkaGlobalna.tsx` | V4-02 | — | V4-02 | 0 |
 | `src/aplikacja/layout/NaglowekAplikacji.tsx` | V4-02 | — | V4-02 | 1 |
-| `src/aplikacja/layout/UkladAplikacji.tsx` | V4-02 | V4-03, V4-04, V4-05, V4-06, V4-07, V4-08, V4-09, V4-10, V4-11, V4-12, V4-13, V4-14, V4-15, V4-16, V4-17, V4-18, V4-19, V4-20, V4-21, V4-22, V4-23 | V4-02, V4-05 | 8 |
+| `src/aplikacja/layout/UkladAplikacji.tsx` | V4-02 | V4-03, V4-04, V4-05, V4-06, V4-07, V4-08, V4-09, V4-10, V4-11, V4-12, V4-13, V4-14, V4-15, V4-16, V4-17, V4-18, V4-19, V4-20, V4-21, V4-22, V4-23 | V4-02, V4-05 | 9 |
 | `src/aplikacja/logowanie/KontekstUzytkownika.tsx` | V4-02 | — | — | 1 |
 | `src/aplikacja/logowanie/EkranInicjalizacji.tsx` | V4-03 | — | — | 0 |
 | `src/aplikacja/logowanie/PanelLogowania.tsx` | V4-03 | — | V4-02, V4-03 | 10 |
@@ -148,7 +149,7 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | `src/moduly/dokumenty/generatory/checklisty_paczek/PanelEtykietPaczek.tsx` | V4-15 | — | — | 4 |
 | `src/moduly/dokumenty/generatory/checklisty_paczek/PodgladWydrukuPaczki.tsx` | V4-15 | — | — | 0 |
 | `src/moduly/dokumenty/generatory/checklisty_paczek/WeryfikacjaZdjeciaPaczki.tsx` | V4-15 | — | — | 0 |
-| `src/moduly/dokumenty/generatory/checklisty_paczek/WidokChecklistPaczek.tsx` | V4-15 | — | — | 9 |
+| `src/moduly/dokumenty/generatory/checklisty_paczek/WidokChecklistPaczek.tsx` | V4-15 | — | — | 10 |
 | `src/moduly/dokumenty/generatory/dyplomy/WidokDyplomow.tsx` | V4-13 | — | — | 4 |
 | `src/moduly/dokumenty/generatory/karta_na_drzwi/RendererKartyNaDrzwi.tsx` | V4-14 | — | — | 0 |
 | `src/moduly/dokumenty/generatory/karta_na_drzwi/WidokKartNaDrzwi.tsx` | V4-14 | — | — | 3 |
@@ -169,7 +170,9 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | `src/moduly/dokumenty/wspolne/UkladGeneratoraDokumentu.tsx` | V4-09 | V4-10, V4-11, V4-12, V4-13, V4-14, V4-15 | — | 9 |
 | `src/moduly/dokumenty/wspolne/WyborZapisanegoUkladu.tsx` | V4-09 | V4-10, V4-11, V4-12, V4-13, V4-14, V4-15 | — | 0 |
 | `src/moduly/narzedzia/WidokNarzedzi.tsx` | V4-17 | — | — | 0 |
-| `src/moduly/narzedzia/poprawiacz_prezentacji/PanelPrzygotowania.tsx` | V4-17 | — | — | 1 |
+| `src/moduly/narzedzia/poprawiacz_prezentacji/PanelPrzygotowania.tsx` | V4-17 | — | — | 2 |
+| `src/moduly/narzedzia/poprawiacz_prezentacji/IkonaPoprawiacza.tsx` | V4-17 | — | — | 2 |
+| `src/moduly/narzedzia/poprawiacz_prezentacji/PanelPropozycjiPoprawek.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/IkonyOkladek.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PanelEksportu.tsx` | V4-17 | — | — | 1 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PodgladWydruku.tsx` | V4-17 | — | — | 0 |
