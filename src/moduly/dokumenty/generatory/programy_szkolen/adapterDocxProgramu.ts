@@ -11,16 +11,21 @@ function tekstAkapitu(akapit: Element) {
   const fragmenty: string[] = []
 
   Array.from(akapit.getElementsByTagNameNS(przestrzenNazwWorda, 'r')).forEach((run) => {
-    fragmenty.push(Array.from(run.getElementsByTagNameNS(przestrzenNazwWorda, 't')).map((tekst) => tekst.textContent ?? '').join(''))
-    if (run.getElementsByTagNameNS(przestrzenNazwWorda, 'br').length) {
-      fragmenty.push('\n')
-    }
-    if (run.getElementsByTagNameNS(przestrzenNazwWorda, 'tab').length) {
-      fragmenty.push('\t')
-    }
+    // Word zapisuje w jednym runie wiele `w:t` rozdzielonych `w:br` (Shift+Enter) — kolejność dzieci musi zostać zachowana.
+    Array.from(run.childNodes).forEach((dziecko) => {
+      if (dziecko.nodeType !== 1 || (dziecko as Element).namespaceURI !== przestrzenNazwWorda) return
+      const nazwa = (dziecko as Element).localName
+      if (nazwa === 't') {
+        fragmenty.push(dziecko.textContent ?? '')
+      } else if (nazwa === 'br' && (dziecko as Element).getAttributeNS(przestrzenNazwWorda, 'type') !== 'page') {
+        fragmenty.push('\n')
+      } else if (nazwa === 'tab') {
+        fragmenty.push('\t')
+      }
+    })
   })
 
-  return fragmenty.join('').replace(/\s+([:,.])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim()
+  return fragmenty.join('').replace(/[ \t]+([:,.])/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').trim()
 }
 
 function wyodrebnijTekstZDokumentuXml(xml: string) {

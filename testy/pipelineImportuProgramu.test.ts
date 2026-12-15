@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { DOMParser as XmlDomParser } from '@xmldom/xmldom'
 import { normalizujProgramSzkolenia } from '../src/moduly/dokumenty/generatory/programy_szkolen/modelProgramuSzkolenia.ts'
 import {
   importujTekstProgramu,
@@ -200,34 +201,41 @@ test('adapter DOCX przekazuje treść do tego samego kontraktu wyniku importu be
   assert.equal(liczbaZapisow, 0)
 })
 
-test('poprawny DOCX przechodzi przez adapter i tworzy staging', async () => {
+async function importujXmlDocx(tresc: string) {
   const domParserPrzedTestem = globalThis.DOMParser
-  const tekst = { textContent: '1. Wprowadzenie' }
-  const run = { getElementsByTagNameNS: (_przestrzen: string, nazwa: string) => nazwa === 't' ? [tekst] : [] }
-  const akapit = { localName: 'p', getElementsByTagNameNS: (_przestrzen: string, nazwa: string) => nazwa === 'r' ? [run] : [] }
-  const body = { children: [akapit] }
-  globalThis.DOMParser = class {
-    parseFromString() {
-      return {
-        getElementsByTagName: () => [],
-        getElementsByTagNameNS: (_przestrzen: string, nazwa: string) => nazwa === 'body' ? [body] : [],
-      }
-    }
-  } as typeof DOMParser
-
+  globalThis.DOMParser = XmlDomParser as unknown as typeof DOMParser
   try {
     const plik = {
       name: 'program.docx',
       size: 128,
-      arrayBuffer: async () => utworzDocxBezKompresji('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>1. Wprowadzenie</w:t></w:r></w:p></w:body></w:document>'),
+      arrayBuffer: async () => utworzDocxBezKompresji(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${tresc}</w:body></w:document>`),
     } as File
-    const wynik = await importujDocxProgramu(plik)
-
-    assert.equal(wynik.zrodlo, 'DOCX')
-    assert.equal(wynik.propozycje[0].wartosc, '1. Wprowadzenie')
+    return await importujDocxProgramu(plik)
   } finally {
     globalThis.DOMParser = domParserPrzedTestem
   }
+}
+
+test('poprawny DOCX przechodzi przez adapter i tworzy staging', async () => {
+  const wynik = await importujXmlDocx('<w:p><w:r><w:t>1. Wprowadzenie</w:t></w:r></w:p>')
+
+  assert.equal(wynik.zrodlo, 'DOCX')
+  assert.equal(wynik.propozycje[0].wartosc, '1. Wprowadzenie')
+})
+
+test('DOCX: wiele w:t i w:br w jednym runie zachowuje kolejność linii jak osobne akapity', async () => {
+  const zMiekkimiZlamaniami = await importujXmlDocx(
+    '<w:p><w:r><w:t>1. Wprowadzenie</w:t><w:br/><w:t>Zakres</w:t><w:br/><w:t>2. Trendy</w:t></w:r></w:p>',
+  )
+  const zAkapitami = await importujXmlDocx(
+    '<w:p><w:r><w:t>1. Wprowadzenie</w:t></w:r></w:p><w:p><w:r><w:t>Zakres</w:t></w:r></w:p><w:p><w:r><w:t>2. Trendy</w:t></w:r></w:p>',
+  )
+
+  assert.deepEqual(
+    zMiekkimiZlamaniami.propozycje.map((propozycja) => propozycja.wartosc),
+    zAkapitami.propozycje.map((propozycja) => propozycja.wartosc),
+  )
+  assert.equal(zMiekkimiZlamaniami.bledy.length, 0)
 })
 
 test('uszkodzony DOCX nie tworzy zmian programu ani zapisu storage', async () => {
