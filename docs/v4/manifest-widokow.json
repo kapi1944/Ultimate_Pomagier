@@ -445,6 +445,14 @@
       ],
       "wspoldzieloneZ": []
     },
+    "src/aplikacja/PodpowiedzTrwaloscDanych.tsx": {
+      "zadanie": "V4-02",
+      "powierzchnie": [
+        "aside className=\"podpowiedz-trwalosci\" role=\"status\" aria-label=\"Ochrona danych w Safari\""
+      ],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
     "src/aplikacja/layout/UkladAplikacji.tsx": {
       "zadanie": "V4-02",
       "powierzchnie": [
@@ -952,6 +960,12 @@
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": []
     },
+    "src/moduly/narzedzia/poprawiacz_prezentacji/eksport/IkonyOkladek.tsx": {
+      "zadanie": "V4-17",
+      "powierzchnie": [],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
     "src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PanelEksportu.tsx": {
       "zadanie": "V4-17",
       "powierzchnie": [
@@ -1049,6 +1063,12 @@
       "wspoldzieloneZ": []
     },
     "src/moduly/zakupy/magazyn/ElewacjaMagazynu.tsx": {
+      "zadanie": "V4-19",
+      "powierzchnie": [],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
+    "src/moduly/zakupy/magazyn/PobranieZMagazynu.tsx": {
       "zadanie": "V4-19",
       "powierzchnie": [],
       "ukonczoneEtapy": [],

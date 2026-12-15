@@ -112,6 +112,7 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | Plik powierzchni | Właściciel kodu | Współdzielony z | Udział w ukończonych etapach | Liczba sygnatur |
 | --- | --- | --- | --- | --- |
 | `src/App.tsx` | V4-02 | — | — | 0 |
+| `src/aplikacja/PodpowiedzTrwaloscDanych.tsx` | V4-02 | — | — | 1 |
 | `src/aplikacja/desktop/PanelAktualizacji.tsx` | V4-22 | V4-02 | — | 2 |
 | `src/aplikacja/wyszukiwanie/WyszukiwarkaGlobalna.tsx` | V4-02 | — | V4-02 | 0 |
 | `src/aplikacja/layout/NaglowekAplikacji.tsx` | V4-02 | — | V4-02 | 1 |
@@ -169,6 +170,7 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | `src/moduly/dokumenty/wspolne/WyborZapisanegoUkladu.tsx` | V4-09 | V4-10, V4-11, V4-12, V4-13, V4-14, V4-15 | — | 0 |
 | `src/moduly/narzedzia/WidokNarzedzi.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/PanelPrzygotowania.tsx` | V4-17 | — | — | 1 |
+| `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/IkonyOkladek.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PanelEksportu.tsx` | V4-17 | — | — | 1 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PodgladWydruku.tsx` | V4-17 | — | — | 0 |
 | `src/moduly/narzedzia/poprawiacz_prezentacji/PodgladStrukturalny.tsx` | V4-17 | — | — | 0 |
@@ -182,6 +184,7 @@ Właściciel pliku obejmuje wszystkie warunki renderowania, stany pusty/błąd/�
 | `src/moduly/zakupy/magazyn/SelektorLokalizacji.tsx` | V4-19 | — | — | 0 |
 | `src/moduly/zakupy/magazyn/EdytorLokalizacji.tsx` | V4-19 | — | — | 1 |
 | `src/moduly/zakupy/magazyn/ElewacjaMagazynu.tsx` | V4-19 | — | — | 0 |
+| `src/moduly/zakupy/magazyn/PobranieZMagazynu.tsx` | V4-19 | — | — | 0 |
 | `src/moduly/zakupy/magazyn/PlanMagazynu.tsx` | V4-19 | — | — | 0 |
 | `src/moduly/zakupy/magazyn/WidokMapyMagazynu.tsx` | V4-19 | — | — | 3 |
 | `src/moduly/zakupy/magazyn/WidokStanowMagazynowych.tsx` | V4-19 | — | — | 1 |

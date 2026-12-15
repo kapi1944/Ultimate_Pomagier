@@ -1,10 +1,13 @@
 import { czyPaczkaNaSiedzibe } from '../logikaWysylkiPaczki'
 import { walidujEmail } from '../../../../wspolne/walidacja/walidatoryDanych'
 import { pobierzBladKontaktu } from '../walidacjaKontaktowSzczegolow'
-import { normalizujTekst, normalizujTrescMaila, czyWierszJestEtykieta, znajdzSekcjeMaila, etykietyPolMaila, parsujLiczbeUczestnikow, parsujGodzinySzkolenia, parsujKwoteMaila } from './analizaTresciMaila'
+import { normalizujTekst, normalizujTrescMaila, czyWierszJestEtykieta, znajdzSekcjeMaila, etykietyPolMaila, parsujLiczbeUczestnikowZPrzyblizeniem, parsujGodzinySzkolenia, parsujKwoteMaila, opiszHarmonogramDnia } from './analizaTresciMaila'
 import type {
+  DaneDodatkowychWymogow,
+  DaneDokumentacjiMaterialow,
   DaneFirmy,
   DaneFormularza,
+  DaneUwag,
   DyspozycjaMaterialowa,
   DyspozycjeMaterialowe,
   FormaSzkolenia,
@@ -42,6 +45,33 @@ function znajdzWartoscWNastepnejLinii(wiersze: string[], indeks: number) {
     return czyWierszJestEtykieta(wartosc) || czyFragmentEtykiety ? '' : wartosc
   }
   return ''
+}
+
+// Dziewięć cyfr w dowolnym grupowaniu (opcjonalnie z prefiksem +48), bez względu na etykietę „tel.” i bez sklejania z sąsiednim adresem e-mail.
+// Dłuższe ciągi cyfr (np. NIP) nie pasują, bo po dziewiątej cyfrze nie może być kolejnej.
+const wzorzecTelefonu = /(?<![\d@])(?:\+\d{2}\s?)?\d(?:[\s-]?\d){8}(?!\d)/
+
+function wydobadzTelefon(tekst: string) {
+  return tekst.match(wzorzecTelefonu)?.[0]?.trim() ?? ''
+}
+
+// Wartość po etykiecie „tel.” bywa sklejona z adresem e-mail z następnej linii („884 205 686, jan@firma.pl”).
+// Usuwamy tylko doklejony adres; resztę (także podejrzane znaki) zostawiamy do weryfikacji przez użytkownika.
+function oczyscTelefonZEtykiety(wartosc: string) {
+  return wartosc.replace(/\S+@\S+/g, '').replace(/[\s,;]+$/g, '').trim()
+}
+
+const znacznikiUslugOrganizatoraMiejsca = /^(?:serwis kawowy|lunch|catering|obiad|wyzywienie|przerwa kawowa)\b/
+
+// Opis miejsca kończy się przed zdaniami o organizacji (serwis kawowy, lunch), które trafiają do uwag.
+function rozdzielMiejsceIUwagi(blok: string) {
+  const wiersze = blok.split('\n')
+  const indeks = wiersze.findIndex((wiersz, numer) => numer > 0 && (/^\s*[-–—•*]\s*\S/.test(wiersz) || znacznikiUslugOrganizatoraMiejsca.test(normalizujTekst(wiersz).replace(/^[^a-z0-9]+/, ''))))
+  const oczysc = (lista: string[]) => lista.map((wiersz) => wiersz.replace(/^\s*[-–—•*]\s*/, '').trim()).filter(Boolean)
+  return {
+    miejsce: oczysc(indeks < 0 ? wiersze : wiersze.slice(0, indeks)).join('\n'),
+    uwagi: indeks < 0 ? [] : oczysc(wiersze.slice(indeks)),
+  }
 }
 
 function normalizujTozsamosc(tekst: string) {
@@ -195,7 +225,7 @@ export function podzielKonteksty(tresc: string) {
     }
     if (sekcja === 'wysylka' && /kontakt do odbioru paczki|informacj[ae] na etykiet/.test(tekst)) czyKontaktPaczki = true
     if (sekcja === 'wysylka' && czyKontaktPaczki && /^materialy szkoleniowe\s*:?$/.test(tekst)) { wysylki.at(-1)?.push(wiersz); continue }
-    if (/^(?:trener(?: prowadzacy)?|prowadzac[ya](?: szkolenie)?|ekspert|wykladowca|czas trwania|godziny (?:dydaktyczne|zegarowe)|termin(?: realizacji| szkolenia)?|data realizacji|liczba (?:uczestnikow|osob|godzin)|ilosc uczestnikow|uczestnicy|cena(?: netto| brutto)?|termin platnosci|lista uczestnikow|materialy szkoleniowe|certyfikaty|lista obecnosci|materialy dodatkowe|ankiety)\s*:/.test(tekst)) sekcja = 'dane'
+    if (/^(?:trener(?: prowadzacy)?|prowadzac[ya](?: szkolenie)?|ekspert|wykladowca|czas trwania|godziny (?:dydaktyczne|zegarowe)|termin(?: realizacji| szkolenia)?|data realizacji|data|liczba (?:uczestnikow|osob|godzin)|ilosc uczestnikow|uczestnicy|cena(?: netto| brutto)?|termin platnosci|lista uczestnikow|materialy szkoleniowe|certyfikaty|lista obecnosci|materialy dodatkowe|ankiety)\s*:/.test(tekst)) sekcja = 'dane'
     if (/^(?:dane osoby kontaktowej|kontakt po stronie klienta)\s*:/.test(tekst)) sekcja = 'dane'
     if (/^(?:dane szkolenia|szczegoly szkolenia|podstawowe informacje|dokumentacja|dyspozycje materialowe|dane nabywcy|dane do faktury)\s*:?$/.test(tekst)) sekcja = 'dane'
     if (/^(?:(?:adres|miejsce|forma|tryb|data) szkolenia\s*:|sala szkoleniowa\b)/.test(tekst)) sekcja = 'dane'
@@ -298,6 +328,10 @@ function rozpoznajOdbiorcePaczki(tresc: string) {
   if (telefon) dane.telefon = telefon.trim()
   const email = znajdzEmail(tresc) || znajdzAdresPoEtykiecie(tresc, ['Adres e-mail', 'E-mail', 'Email', 'Mail'])
   if (email) dane.email = email
+  // Gdy ostatnia linia nazwy to osoba kontaktowa, nie należy do nazwy firmy („Firma Sp. z o.o. Anna Testowa”).
+  if (dane.nazwaFirmy && dane.imieNazwisko && fragmentyNazwy.length > 1 && normalizujTozsamosc(fragmentyNazwy.at(-1) ?? '') === normalizujTozsamosc(dane.imieNazwisko)) {
+    dane.nazwaFirmy = fragmentyNazwy.slice(0, -1).filter(Boolean).join(' ')
+  }
   return dane
 }
 
@@ -511,6 +545,9 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
   const rozpoznanePola: string[] = []
   const polaNiepewne: string[] = []
   const ostrzezenia: string[] = []
+  const uwagiDodatkowe: string[] = []
+  const uwagiOpiekuna: string[] = []
+  let uwagiDlaTrenera = ''
 
   const jawnyTytul = usunZewnetrzneCudzyslowy(znajdzPoEtykiecie(tresc, ['Tytuł szkolenia', 'Temat szkolenia', 'Nazwa szkolenia', 'Nazwa kursu', 'Szkolenie']))
   const wzorzecWTresci = tresc.match(/\b(?:szkolenie|kurs)\s+(?:pt\.?|pod tytułem)\s+([^\n]+)/i)
@@ -652,7 +689,22 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
     dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'forma szkolenia', 'grupy.0.formaSzkolenia')
   }
 
-  const miejsce = znajdzBlokPoEtykiecie(tresc, etykietyMiejsca)
+  // „Szkolenie online na platformie MS TEAMS – połączenie zapewnione przez Zamawiającego” bez osobnej etykiety „Forma”.
+  const wierszOnline = tresc.split('\n').find((wiersz) => /^szkolenie\s+(?:on-?line|zdaln\w+)\b/.test(normalizujTekst(wiersz).replace(/^[^a-z0-9]+/, '')))
+  if (wierszOnline) {
+    const platforma = wierszOnline.match(/\b(?:na platformie|przez platform[eę]|w aplikacji)\s+(.+?)(?=\s+[-–—]\s|\s*[:,.;]|$)/i)?.[1]?.trim()
+    if (!forma) {
+      pierwszaGrupa.formaSzkolenia = 'Online'
+      pierwszaGrupa.miejsce = 'Online'
+      dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'forma szkolenia', 'grupy.0.formaSzkolenia')
+      dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'miejsce', 'grupy.0.miejsce')
+    }
+    if (platforma) uwagiDodatkowe.push(`Platforma: ${platforma}`)
+  }
+
+  const blokMiejsca = znajdzBlokPoEtykiecie(tresc, etykietyMiejsca)
+  const { miejsce, uwagi: uwagiOMiejscu } = rozdzielMiejsceIUwagi(blokMiejsca)
+  uwagiDodatkowe.push(...uwagiOMiejscu)
   if (miejsce) {
     pierwszaGrupa.miejsce = miejsce.split('\n').join(', ')
     dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'miejsce', 'grupy.0.miejsce')
@@ -675,11 +727,18 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
     if (czyKontekstUczestnikow && /^\d+\s+(?:osob|uczestnikow)[. ]*$/i.test(normalizujTekst(wiersz))) samodzielneLiczby.push(wiersz)
   }
   const kandydaciUczestnikow = [...liczbyUczestnikow, ...samodzielneLiczby]
-  const liczby = kandydaciUczestnikow.map(parsujLiczbeUczestnikow)
+  const wynikiUczestnikow = kandydaciUczestnikow.map(parsujLiczbeUczestnikowZPrzyblizeniem)
+  const liczby = wynikiUczestnikow.map((wynik) => wynik?.liczba)
   if (kandydaciUczestnikow.length) {
     if (liczby.every((liczba) => liczba !== undefined) && new Set(liczby).size === 1) {
       pierwszaGrupa.liczbaUczestnikow = liczby[0]
       dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'grupa szkoleniowa', 'grupy.0.liczbaUczestnikow')
+      const przyblizenie = wynikiUczestnikow.find((wynik) => wynik?.przyblizenie)?.przyblizenie
+      if (przyblizenie) {
+        // Model przechowuje samą liczbę, więc przybliżenie zostaje widoczne jako niepewność z opisem.
+        dodajNiepewne(polaNiepewne, 'grupy.0.liczbaUczestnikow')
+        ostrzezenia.push(`Liczba uczestników „${kandydaciUczestnikow[0]}”: wpisano ${przyblizenie === 'maksimum' ? `±${liczby[0]} (maksimum)` : `${liczby[0]}+ (minimum)`}; potwierdź po otrzymaniu listy uczestników.`)
+      }
     } else {
       dodajNiepewne(polaNiepewne, 'grupy.0.liczbaUczestnikow')
       ostrzezenia.push(`Liczba uczestników wymaga weryfikacji: ${kandydaciUczestnikow.join('; ')}.`)
@@ -705,9 +764,14 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
 
   const harmonogram = znajdzPoEtykiecie(tresc, etykietyPolMaila.harmonogram) || tresc.match(/^godz\.?\s+([^\n]+)/im)?.[1] || ''
   const zakresGodzin = harmonogram.match(/\b([01]?\d|2[0-3]):([0-5]\d)\s*[-–—]\s*([01]?\d|2[0-3]):([0-5]\d)\b/)
-  if (zakresGodzin) {
-    pierwszaGrupa.nazwaNiestandardowychGodzin = zakresGodzin[0]
+  const wierszeTresciMaila = wiadomosc.tresc.split('\n')
+  const indeksHarmonogramu = wierszeTresciMaila.findIndex((wiersz) => /^harmonogram szkolenia\b/.test(normalizujTekst(wiersz.trim())))
+  const opisHarmonogramu = indeksHarmonogramu >= 0 ? opiszHarmonogramDnia(wierszeTresciMaila.slice(indeksHarmonogramu + 1)) : ''
+  if (zakresGodzin || opisHarmonogramu) {
+    pierwszaGrupa.nazwaNiestandardowychGodzin = opisHarmonogramu || (zakresGodzin?.[0] ?? '')
     dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'harmonogram', 'grupy.0.nazwaNiestandardowychGodzin')
+  }
+  if (zakresGodzin) {
     const minuty = (Number(zakresGodzin[3]) - Number(zakresGodzin[1])) * 60 + Number(zakresGodzin[4]) - Number(zakresGodzin[2])
     if (pierwszaGrupa.rodzajGodzin === 'Zegarowe (60 min)' && pierwszaGrupa.liczbaGodzin && minuty !== pierwszaGrupa.liczbaGodzin * 60) ostrzezenia.push(`Harmonogram ${zakresGodzin[0]} różni się od deklaracji ${pierwszaGrupa.liczbaGodzin} godzin zegarowych. Zachowano deklarowaną liczbę godzin.`)
   }
@@ -742,8 +806,12 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
 
   const terminPlatnosci = znajdzPoEtykiecie(tresc, ['Termin płatności', 'Termin platnosci'])
   if (terminPlatnosci) {
-    pierwszaGrupa.terminPlatnosci = znajdzNumer(terminPlatnosci)
+    const liczbaDniPlatnosci = znajdzNumer(terminPlatnosci)
+    // „Płatność przed szkoleniem – FV PROFORMA” nie ma liczby dni: wpisujemy 0, a oryginalny zapis trafia do uwag opiekuna.
+    const czyPrzedplata = Number.isNaN(liczbaDniPlatnosci) && /przed szkoleniem|przedplat|proforma/.test(normalizujTekst(terminPlatnosci))
+    pierwszaGrupa.terminPlatnosci = czyPrzedplata ? 0 : liczbaDniPlatnosci
     dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'umowa', 'grupy.0.terminPlatnosci')
+    if (czyPrzedplata) uwagiOpiekuna.push(`Termin płatności z maila: ${terminPlatnosci}.`)
   }
 
   const numerUmowy = znajdzPoEtykiecie(tresc, ['Numer umowy', 'Nr umowy'])
@@ -798,7 +866,8 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
     }
     const tekst = blok.join(' ')
     const email = znajdzEmail(tekst) || blok.find((wiersz) => /@|^(?:adres e-mail|e-?mail|mail)\s*:/i.test(wiersz))
-    const telefon = tekst.match(/(?:tel(?:efon)?\.?|nr telefonu|kom\.?)\s*:?\s*(.+?)(?=\s+(?:adres e-mail|e-?mail|mail)\s*:|$)/i)?.[1]?.trim()
+    const telefonZEtykiety = tekst.match(/(?:tel(?:efon)?\.?|nr telefonu|kom\.?)\s*:?\s*(.+?)(?=\s+(?:adres e-mail|e-?mail|mail)\s*:|$)/i)?.[1]?.trim()
+    const telefon = telefonZEtykiety ? oczyscTelefonZEtykiety(telefonZEtykiety) : blok.filter((wiersz) => !wiersz.includes('@')).map(wydobadzTelefon).find(Boolean)
     const osoba = blok.filter(Boolean)[0]?.split(/\b(?:tel(?:efon)?|nr telefonu|kom|adres e-mail|e-mail|email|mail)\b/i)[0].trim().replace(/[,;]+$/, '')
     nabywca = uzupelnijDaneFirmy(nabywca, { osobaKontaktowa: osoba, telefon, email })
   }
@@ -858,8 +927,42 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
     }
   }
 
+  // Formularz pokazuje przełączniki Druk/Online z pól `dokumentacja.*` (prawda = druk), a nie z `dyspozycjeMaterialowe`,
+  // więc rozpoznane dyspozycje trzeba przepisać. Pozycje, których mail nie wymienia, wymagają potwierdzenia.
+  const polaDokumentacjiZDyspozycji = {
+    listaObecnosci: 'listaObecnosci',
+    ankiety: 'ankiety',
+    certyfikaty: 'certyfikaty',
+    materialyDodatkowe: 'materialyDodatkowe',
+    materialySzkoleniowe: 'podreczniki',
+  } as const satisfies Record<RodzajDyspozycjiMaterialowej, keyof DaneDokumentacjiMaterialow>
+  const dokumentacja: Partial<DaneDokumentacjiMaterialow> = {}
+  for (const rodzaj of Object.keys(polaDokumentacjiZDyspozycji) as RodzajDyspozycjiMaterialowej[]) {
+    const pole = polaDokumentacjiZDyspozycji[rodzaj]
+    const forma = dyspozycje[rodzaj]?.formaPrzekazania
+    if (forma) {
+      dokumentacja[pole] = forma === 'papierowa'
+      dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'dokumentacja', `dokumentacja.${pole}`)
+      if (dyspozycje[rodzaj]?.status === 'niepewne') dodajNiepewne(polaNiepewne, `dokumentacja.${pole}`)
+    } else if (dyspozycje[rodzaj]) dodajNiepewne(polaNiepewne, `dokumentacja.${pole}`)
+  }
+  if (Object.keys(dyspozycje).length) {
+    for (const pole of ['program', 'kartaInformacyjna', 'projektTesty'] as const) dodajNiepewne(polaNiepewne, `dokumentacja.${pole}`)
+  }
+  if (Object.keys(dokumentacja).length) daneFormularza.dokumentacja = dokumentacja as DaneDokumentacjiMaterialow
+
+  const dyspozycjeWMailu = Object.values(dyspozycje)
+  const czyWszystkoOnline = dyspozycjeWMailu.length > 0 && dyspozycjeWMailu.every((dyspozycja) => dyspozycja.formaPrzekazania === 'online')
+  const czyOryginalyWDruku = (['ankiety', 'listaObecnosci'] as const).some((rodzaj) => dyspozycje[rodzaj]?.formaPrzekazania === 'papierowa')
+  const wierszOryginalow = wiadomosc.tresc.split('\n').find((wiersz) => /oryginal/.test(normalizujTekst(wiersz)) && /trener/.test(normalizujTekst(wiersz)))
+  if (czyOryginalyWDruku && wierszOryginalow) uwagiDlaTrenera = wierszOryginalow.trim()
+
   const odbiorcyPaczek = konteksty.wysylki.map(rozpoznajOdbiorcePaczki).filter((dane) => Object.keys(dane).length)
-  if (odbiorcyPaczek.length) {
+  if (czyWszystkoOnline) {
+    // Wszystkie materiały są online, więc paczka nie jest potrzebna, a jej adres nie wymaga uzupełniania.
+    daneFormularza.wysylkaPaczkiDotyczy = false
+    dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'wysyłka materiałów', 'wysylkaPaczkiDotyczy')
+  } else if (odbiorcyPaczek.length) {
     const odbiorcaPaczki = odbiorcyPaczek[0]
     daneFormularza.odbiorcaPaczki = { ...poczatkoweDaneFormularza.odbiorcaPaczki, ...odbiorcaPaczki }
     daneFormularza.wysylkaPaczkiDotyczy = true
@@ -899,6 +1002,15 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
       daneFormularza.programSzkolenia = trescProgramu
       dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'program szkolenia', 'programSzkolenia')
     }
+  }
+  const uwagi: Partial<DaneUwag> = {}
+  if (uwagiOpiekuna.length) uwagi.opiekuna = uwagiOpiekuna.join('\n')
+  if (uwagiDlaTrenera) uwagi.dlaTrenera = uwagiDlaTrenera
+  for (const pole of Object.keys(uwagi)) dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'uwagi', `uwagi.${pole}`)
+  if (Object.keys(uwagi).length) daneFormularza.uwagi = uwagi as DaneUwag
+  if (uwagiDodatkowe.length) {
+    daneFormularza.dodatkoweWymogi = { uwagiDodatkowe: uwagiDodatkowe.join('\n') } as DaneDodatkowychWymogow
+    dodajRozpoznanie(rozpoznaneObszary, rozpoznanePola, 'dodatkowe wymogi', 'dodatkoweWymogi.uwagiDodatkowe')
   }
   if (rozpoznanePola.length || polaNiepewne.length) daneFormularza.zrodloImportuMaila = tekstZrodlowy
 
