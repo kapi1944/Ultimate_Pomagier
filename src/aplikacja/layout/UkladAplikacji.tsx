@@ -14,6 +14,8 @@ import {
 } from '../ustawienia/magazynUstawienAplikacji'
 import MenuBoczne from '../menu/MenuBoczne'
 import NaglowekAplikacji from './NaglowekAplikacji'
+import BanerAktualizacji from '../desktop/BanerAktualizacji'
+import { zazadajZakladkiUstawien } from '../ustawienia/zadanieZakladkiUstawien'
 import { useKontekstUzytkownika } from '../logowanie/useKontekstUzytkownika'
 import type { WidokNawigacji } from '../nawigacja/typyNawigacji'
 import { konfiguracjePodmenuGeneratorow, pobierzSciezkeGeneratora, pobierzWidokGeneratoraZeSciezki } from '../nawigacja/konfiguracjaGeneratorow'
@@ -803,6 +805,7 @@ export default function UkladAplikacji() {
       <MenuBoczne key={`${uzytkownikId}-${czyMalyEkran}`} czyMalyEkran={czyMalyEkran} aktywnyWidok={aktywnyWidok} poZmianieStanuMenu={zglosStanMenu} ustawAktywnyWidok={ustawWidok} />
       <div className="uklad-aplikacji__kolumna-glowna">
         <NaglowekAplikacji otworzWynik={otworzWynikWyszukiwania} aktywnyWidok={aktywnyWidok} czyMenuPrzypiete={stanMenu.czyPrzypiete} czyDockWidoczny={czyDockWidoczny} przelaczDock={() => zmienPreferencjePowloki({ widocznyDock: !czyDockWidoczny })} otworzProfil={() => otworzProfil()} wyloguj={obsluzWylogowanie} />
+        <BanerAktualizacji otworzSzczegoly={() => { zazadajZakladkiUstawien('WERSJE'); ustawWidok('ustawienia') }} />
         {bladPreferencji && <Komunikat status="error">{bladPreferencji}</Komunikat>}
         <main id="obszar-roboczy" tabIndex={-1} className="uklad-aplikacji__obszar-roboczy">{nazwaGeneratora ? <GranicaBleduGeneratora key={`${aktywnyWidok}-${window.location.pathname}`} nazwaGeneratora={nazwaGeneratora} wrocDoDokumentow={() => ustawWidok('dokumenty_wszystkie')}>{widok}</GranicaBleduGeneratora> : widok}</main>
         {czyDockWidoczny && <DockAplikacji skroty={preferencjePowloki.skroty} aktywnyWidok={aktywnyWidok} ustawWidok={ustawWidok} edytuj={() => ustawCzyEdytujeDock(true)} ukryj={() => zmienPreferencjePowloki({ widocznyDock: false })} />}

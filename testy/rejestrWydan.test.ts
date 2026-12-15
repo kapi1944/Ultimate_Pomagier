@@ -77,3 +77,16 @@ test('sieć: brak wydań, limit API, paginacja i wycofanie przed pobraniem', asy
   atrapa.mock.mockImplementation(async () => new Response(JSON.stringify({ ...wydanie(), draft: true })))
   await assert.rejects(sprawdzPlikPrzedPobraniem(plik), /wycofany/)
 })
+
+test('ocenia wydanie względem zainstalowanej wersji i wybiera powiadomienie', async () => {
+  const { ocenWydanie, wybierzPowiadomienieOAktualizacji } = await import('../src/aplikacja/desktop/powiadomienieOAktualizacji')
+  assert.equal(ocenWydanie({ wersja: '4.1.2' }, '4.2.0'), 'starsze')
+  assert.equal(ocenWydanie({ wersja: '4.2.0' }, '4.2.0'), 'aktualne')
+  assert.equal(ocenWydanie({ wersja: '4.3.0' }, '4.2.0-test.1'), 'nowsze')
+  assert.equal(ocenWydanie(undefined, '4.2.0'), 'nieustalone')
+  const pliki = odczytajWydania([wydanie('4.1.2')])
+  assert.equal(wybierzPowiadomienieOAktualizacji(pliki, 'android', '4.2.0', null), undefined)
+  assert.equal(wybierzPowiadomienieOAktualizacji(pliki, 'android', '4.1.0', null)?.wersja, '4.1.2')
+  assert.equal(wybierzPowiadomienieOAktualizacji(pliki, 'android', '4.1.0', '4.1.2'), undefined)
+  assert.equal(wybierzPowiadomienieOAktualizacji(pliki, 'windows', '4.1.0', null), undefined)
+})

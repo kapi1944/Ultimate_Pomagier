@@ -3,7 +3,7 @@ import { isTauri, invoke } from '@tauri-apps/api/core'
 import { informacjeOWersji } from '../wersjaAplikacji'
 import { Przycisk } from '../../wspolne/komponenty/ElementyInterfejsu'
 import PanelAktualizacji from './PanelAktualizacji'
-import { czyNowszaWersjaStabilna } from './aktualizacjeDesktop'
+import { ocenWydanie } from './powiadomienieOAktualizacji'
 import { czyStarszeWydanie, pobierzRejestrWydan, rozpoznajPlatforme, sprawdzPlikPrzedPobraniem, wybierzNajnowsze, type PlatformaWydania, type PlikWydania } from './rejestrWydan'
 import './panelWersji.css'
 
@@ -94,6 +94,7 @@ export default function PanelWersji() {
   const platformy: PlatformaWydania[] = ['windows', 'android', 'web', ...(['linux', 'macos', 'ios'] as const).filter((nazwa) => pliki.some((plik) => plik.platforma === nazwa))]
   platformy.sort((pierwsza, druga) => Number(druga === platforma) - Number(pierwsza === platforma))
   const najnowsza = wybierzNajnowsze(pliki, platforma)
+  const ocenaNajnowszej = ocenWydanie(najnowsza, informacjeOWersji.wersja)
   const obecneWydanie = informacjeOWersji.zmienioneZrodla ? undefined : pliki.find((plik) => plik.commit === informacjeOWersji.commit && plik.wersja === informacjeOWersji.wersja)
 
   function przyciskPobrania(plik: PlikWydania, zalecany = false) {
@@ -113,7 +114,7 @@ export default function PanelWersji() {
         <div><dt>Architektura</dt><dd>{architektura}</dd></div>
         {sklepMicrosoft === false && <div><dt>Data wydania</dt><dd>{obecneWydanie ? dataWydania(obecneWydanie.data) : 'Brak opublikowanego wydania tej kompilacji'}</dd></div>}
       </dl>
-      {sklepMicrosoft === false && <p>{najnowsza ? czyNowszaWersjaStabilna(informacjeOWersji.wersja, najnowsza.wersja) ? `Dostępna aktualizacja: ${najnowsza.wersja}` : 'Brak nowszego stabilnego wydania.' : 'Dostępność aktualizacji niepotwierdzona.'}</p>}
+      {sklepMicrosoft === false && <p>{ocenaNajnowszej === 'nowsze' ? `Dostępna aktualizacja: ${najnowsza?.wersja}` : ocenaNajnowszej === 'starsze' ? `Brak nowszego wydania. Zainstalowana wersja ${informacjeOWersji.wersja} jest nowsza niż najnowsze opublikowane (${najnowsza?.wersja}).` : ocenaNajnowszej === 'aktualne' ? 'Brak nowszego stabilnego wydania.' : 'Dostępność aktualizacji niepotwierdzona.'}</p>}
       <p>Dane są lokalne dla tej instalacji. Nie są synchronizowane między Windows, Androidem i przeglądarką.</p>
       <details><summary>Szczegóły kompilacji</summary><p className="wersje__skrot">Commit: {informacjeOWersji.commit}{informacjeOWersji.zmienioneZrodla ? ' (zmienione źródła)' : ''}</p></details>
       {sklepMicrosoft && <p>Aktualizacje tej instalacji dostarcza Microsoft Store.</p>}
@@ -138,7 +139,7 @@ export default function PanelWersji() {
               <p><strong>{plik.wersja}</strong> · stabilna · {plik.architektura}</p>
               <p>{dataWydania(plik.data)} · {rozmiarPliku(plik.rozmiar)} · {plik.typ.toUpperCase()}</p>
               <p className="wersje__opis">{plik.opis || 'Brak opisu zmian.'}</p>
-              <p>Dostępne · najnowsze stabilne wydanie</p>
+              <p>{{ nowsze: 'Dostępne · nowsze niż zainstalowana wersja', aktualne: 'Dostępne · to samo wydanie co zainstalowane', starsze: `Dostępne · starsze niż zainstalowana wersja (${informacjeOWersji.wersja})`, nieustalone: 'Dostępne' }[ocenWydanie(plik, informacjeOWersji.wersja)]}</p>
               {przyciskPobrania(plik, nazwa === platforma)}
               <details><summary>Weryfikacja pliku</summary><p className="wersje__skrot">SHA-256: {plik.sha256}</p><p className="wersje__skrot">{plik.podpis}</p></details>
             </> : <p>{zajety ? 'Sprawdzanie dostępności…' : 'Brak potwierdzonego stabilnego wydania do pobrania.'}</p>}

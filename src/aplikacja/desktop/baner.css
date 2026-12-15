@@ -1,0 +1,4 @@
+.baner-aktualizacji { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid var(--ui-akcent); border-radius: var(--ui-promien-karty); margin: 8px 16px 0; }
+.baner-aktualizacji p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.baner-aktualizacji__akcje { display: flex; flex-wrap: wrap; gap: 8px; }
+.baner-aktualizacji button { min-height: 44px; }

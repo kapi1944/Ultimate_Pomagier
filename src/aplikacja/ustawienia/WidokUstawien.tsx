@@ -4,6 +4,7 @@ import PolaOsiCzasu from '../../moduly/zamkniete/pulpit/PolaOsiCzasu'
 import { normalizujOsCzasu } from '../../moduly/zamkniete/pulpit/logika/czasDnia'
 import { walidujHarmonogramPracy } from '../../moduly/zamkniete/pulpit/logika/harmonogramPracy'
 import PanelWersji from '../desktop/PanelWersji'
+import { pobierzZadanaZakladke } from './zadanieZakladkiUstawien'
 import { informacjeOWersji } from '../wersjaAplikacji'
 import { useKontekstUzytkownika } from '../logowanie/useKontekstUzytkownika'
 import { pobierzIdRozwijalnychPozycji } from '../menu/pozycjeMenu'
@@ -94,7 +95,7 @@ export default function WidokUstawien() {
   const uzytkownikId = zalogowanyUzytkownik?.id ?? 'anonim'
   const preferencje = pobierzPreferencjeDrzewaMenu(uzytkownikId)
 
-  const [aktywnaZakladka, ustawAktywnaZakladke] = useState<ZakladkaUstawien>('OGOLNE')
+  const [aktywnaZakladka, ustawAktywnaZakladke] = useState<ZakladkaUstawien>(() => pobierzZadanaZakladke<ZakladkaUstawien>(['WERSJE']) ?? 'OGOLNE')
   const [zapisaneUstawienia, ustawZapisaneUstawienia] = useState(pobierzUstawieniaAplikacji)
   const [roboczeUstawienia, ustawRoboczeUstawienia] = useState(() => {
     const ustawienia = pobierzUstawieniaAplikacji()
