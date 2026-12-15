@@ -1,4 +1,4 @@
-import { rozpoznajKategorieWcieciaProgramu, normalizujWierszWejsciowy, rozpoznajOznaczenieProgramu, wyznaczLiterowoscOznaczen, wyznaczPoziomyProgramu, type OznaczenieProgramu, type UstawienieWierszaProgramu } from './oznaczeniaProgramu.ts'
+import { rozpoznajKategorieWcieciaProgramu, normalizujWierszWejsciowy, rozpoznajOznaczenieProgramu, utworzSledzikaNumeracjiProgramu, wyznaczLiterowoscOznaczen, wyznaczPoziomyProgramu, type OznaczenieProgramu, type UstawienieWierszaProgramu } from './oznaczeniaProgramu.ts'
 import type { BlokDokumentu, DokumentBlokowy, ProblemDokumentu } from '../../../../wspolne/dokumenty/modelBlokowy'
 import { utworzModelStronyProgramu } from './geometriaStronyProgramu.ts'
 
@@ -448,9 +448,16 @@ function czyZaczynaSieMalaLitera(tresc: string) {
   return /^[a-ząćęłńóśźż]/.test(tresc.trim())
 }
 
-function czyKandydatNaNaglowek(wiersz: WierszProgramu, nastepny?: WierszProgramu) {
+function czyPoprzedniaLiniaOtwieraSekcje(poprzedni?: WierszProgramu) {
+  return !poprzedni || czyTytulTechniczny(poprzedni.tresc) || wzorzecDnia.test(poprzedni.tresc) || wzorzecModulu.test(poprzedni.tresc) || wzorzecNaglowkaMarkdown.test(poprzedni.tresc)
+}
+
+// Linia bez znacznika jest tytułem modułu tylko na początku sekcji (po pustym wierszu, dniu lub tytule).
+// Ciągły blok linii bez znaczników pod numerem to jego podpunkty, nawet gdy następny wiersz ma numer.
+function czyKandydatNaNaglowek(wiersz: WierszProgramu, nastepny?: WierszProgramu, poprzedni?: WierszProgramu) {
   return Boolean(
     nastepny &&
+      (wiersz.czyPrzerwaPrzed || czyPoprzedniaLiniaOtwieraSekcje(poprzedni)) &&
       !czyZnacznikProgramu(wiersz) &&
       !nastepny.czyPrzerwaPrzed &&
       czyZnacznikProgramu(nastepny) &&
@@ -484,7 +491,7 @@ export function parsujTekstProgramu(tresc: string, opcje: { czyScalacKontynuacje
   const poziomy = wyznaczPoziomyProgramu(wiersze.map((wiersz) => ({ ...wiersz, jawnyPoziom: opcje.ustawieniaWierszy?.[wiersz.indeks]?.poziom })))
   const czyMaStrukture = wiersze.some((wiersz, indeks) =>
     wzorzecDnia.test(wiersz.tresc) || wzorzecModulu.test(wiersz.tresc) || wzorzecNaglowkaMarkdown.test(wiersz.tresc) ||
-    (opcje.ustawieniaWierszy?.[wiersz.indeks]?.poziom === undefined && czyKandydatNaNaglowek(wiersz, wiersze[indeks + 1]) && Boolean(wiersze[indeks + 1]?.surowy.match(wzorzecPunktora))) ||
+    (opcje.ustawieniaWierszy?.[wiersz.indeks]?.poziom === undefined && czyKandydatNaNaglowek(wiersz, wiersze[indeks + 1], wiersze[indeks - 1]) && Boolean(wiersze[indeks + 1]?.surowy.match(wzorzecPunktora))) ||
     ((czyRzymskiWiersz(wiersz) || wzorzecArabski.test(wiersz.tresc)) && Boolean(wiersze[indeks + 1]?.surowy.match(wzorzecPunktora))),
   )
 
@@ -499,6 +506,7 @@ export function parsujTekstProgramu(tresc: string, opcje: { czyScalacKontynuacje
   let licznikOstrzezen = 0
   let czyWykrytoRzymskie = false
   let czyWykrytoArabskie = false
+  const sledzikNumeracji = utworzSledzikaNumeracjiProgramu()
 
   function dodajOstrzezenie(trescOstrzezenia: string, indeksWiersza?: number) {
     licznikOstrzezen += 1
@@ -521,6 +529,7 @@ export function parsujTekstProgramu(tresc: string, opcje: { czyScalacKontynuacje
     aktualnyModul = null
     ostatniElement = null
     zrodloAktualnegoModulu = null
+    sledzikNumeracji.reset()
     program.dni.push(aktualnyDzien)
   }
 
@@ -567,6 +576,7 @@ export function parsujTekstProgramu(tresc: string, opcje: { czyScalacKontynuacje
       ustawienieOznaczenia: tytul ? opcje.ustawieniaWierszy?.[aktualnyWiersz?.indeks ?? -1] : undefined,
     }
     zrodloAktualnegoModulu = zrodlo
+    sledzikNumeracji.reset()
     aktualnyDzien?.moduly.push(aktualnyModul)
     ustawOstatniModul(aktualnyModul)
   }
@@ -676,7 +686,8 @@ export function parsujTekstProgramu(tresc: string, opcje: { czyScalacKontynuacje
       czyWykrytoArabskie = true
 
       if ((zrodloAktualnegoModulu === 'rzymski' || zrodloAktualnegoModulu === 'nienumerowany') && !(wiersz.czyPrzerwaPrzed && nastepny?.surowy.match(wzorzecPunktora))) {
-        dodajPodpunkt(arabski[2], 0, false, 'punkt-arabski')
+        const wartoscNumeru = Number(arabski[1])
+        dodajPodpunkt(arabski[2], Number.isFinite(wartoscNumeru) ? sledzikNumeracji.nastepny(wartoscNumeru) : 0, false, 'punkt-arabski')
       } else {
         dodajModul(`${arabski[1]}. ${arabski[2].trim()}`, 'arabski')
       }
@@ -696,7 +707,7 @@ export function parsujTekstProgramu(tresc: string, opcje: { czyScalacKontynuacje
       continue
     }
 
-    if (opcje.ustawieniaWierszy?.[wiersz.indeks]?.poziom === undefined && czyKandydatNaNaglowek(wiersz, nastepny)) {
+    if (opcje.ustawieniaWierszy?.[wiersz.indeks]?.poziom === undefined && czyKandydatNaNaglowek(wiersz, nastepny, wiersze[indeks - 1])) {
       dodajModul(wiersz.tresc, 'nienumerowany')
       continue
     }
@@ -721,7 +732,9 @@ export function parsujTekstProgramu(tresc: string, opcje: { czyScalacKontynuacje
     if (modulDlaPodpunktu) {
       const ostatni = ostatniElement as OstatniElement | null
 
-      dodajPodpunkt(wiersz.tresc, ostatni?.rodzaj === 'modul' ? 0 : ostatni?.poziom ?? 0)
+      const poziomPodpunktuBezZnacznika = ostatni?.rodzaj === 'modul' ? 0 : (ostatni?.poziom ?? 0) + (ostatni?.rodzaj === 'punkt-arabski' ? 1 : 0)
+
+      dodajPodpunkt(wiersz.tresc, poziomPodpunktuBezZnacznika)
       continue
     }
 

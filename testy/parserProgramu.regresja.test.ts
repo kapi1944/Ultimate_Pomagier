@@ -221,3 +221,55 @@ sprawdz('separatory wierszy Worda (U+2028, tabulator pionowy) działają jak ent
 
   assert.deepEqual(moduly.map((modul) => modul.podpunkty.length), [4, 6, 4])
 })
+
+const programZMailaZNumeracjaZagniezdzona = [
+  'Dzień I',
+  '',
+  'Od pomysłu do pozwolenia na budowę',
+  '1. Wprowadzenie do procesu inwestycyjnego OZE',
+  '1. Omówienie różnych technologii OZE',
+  '2. Trendy i regulacje rynkowe w sektorze OZE',
+  '3. Rola inwestora, dewelopera i administracji publicznej',
+  '2. Wybór lokalizacji i analiza uwarunkowań inwestycyjnych',
+  'Kryteria wyboru lokalizacji pod inwestycję OZE',
+  'Analiza oddziaływania na środowisko (OOŚ)',
+  'Ograniczenia prawne i planistyczne (MPZP, PO i ZPI)',
+  '3. Formalności prawne i administracyjne',
+  'Kluczowe pozwolenia i decyzje administracyjne',
+  'Przepisy dotyczące użytkowania gruntów pod OZE',
+  '4. Modele biznesowe i sposoby finansowania inwestycji',
+  'Koszty inwestycyjne i eksploatacyjne',
+  '',
+  'Dzień II',
+  'Od realizacji do eksploatacji',
+  '1. Organizacja procesu budowy i logistyka',
+  'Wybór wykonawcy i kluczowe aspekty umów EPC',
+  'Zarządzanie ryzykiem w trakcie budowy',
+  '2. Przyłączenie do sieci i odbiory techniczne',
+  'Procedura przyłączeniowa w praktyce',
+]
+
+sprawdz('linie bez znacznika przed kolejnym numerem są podpunktami, nie nowymi modułami', () => {
+  const program = parsujTekstProgramu(programZMailaZNumeracjaZagniezdzona.join('\n'), { czyScalacKontynuacje: false })
+
+  assert.deepEqual(program.dni.map((dzien) => dzien.moduly.map((modul) => modul.tytul)), [
+    ['Od pomysłu do pozwolenia na budowę'],
+    ['Od realizacji do eksploatacji'],
+  ])
+  assert.equal(program.dni[0].moduly[0].podpunkty.some((podpunkt) => podpunkt.tresc === 'Ograniczenia prawne i planistyczne (MPZP, PO i ZPI)'), true)
+})
+
+sprawdz('restart numeracji tworzy zagnieżdżoną listę, a powrót do kolejnego numeru wraca na poziom nadrzędny', () => {
+  const podpunkty = parsujTekstProgramu(programZMailaZNumeracjaZagniezdzona.join('\n'), { czyScalacKontynuacje: false }).dni[0].moduly[0].podpunkty
+
+  assert.deepEqual(
+    podpunkty.map((podpunkt) => [podpunkt.oznaczenie?.zapis ?? '', podpunkt.poziom]),
+    [['1.', 0], ['1.', 1], ['2.', 1], ['3.', 1], ['2.', 0], ['', 1], ['', 1], ['', 1], ['3.', 0], ['', 1], ['', 1], ['4.', 0], ['', 1]],
+  )
+})
+
+sprawdz('numeracja 1. 2. 3. bez restartu pozostaje jednopoziomowa', () => {
+  const podpunkty = parsujTekstProgramu('Dzień 1\nTemat\n1. A\n2. B\n3. C\n4. D', { czyScalacKontynuacje: false }).dni[0].moduly.flatMap((modul) => modul.podpunkty)
+
+  assert.deepEqual(podpunkty.map((podpunkt) => podpunkt.poziom), [0, 0, 0, 0])
+})

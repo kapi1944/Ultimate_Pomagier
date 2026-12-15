@@ -67,6 +67,47 @@ export function wyznaczLiterowoscOznaczen(tresci: string[]): boolean[] {
   })
 }
 
+const maksymalnaGlebokoscNumeracjiProgramu = 3
+
+/**
+ * Śledzi sekwencje numeracji arabskiej (1. 2. 3.) i wyznacza głębokość zagnieżdżenia.
+ * Kontynuacja (ostatnia wartość + 1) wraca do poziomu, na którym ta sekwencja trwa;
+ * restart od 1 wewnątrz trwającej sekwencji oznacza listę zagnieżdżoną (1. 1. 2. 3. 2.).
+ */
+export function utworzSledzikaNumeracjiProgramu() {
+  const ostatnieWartosci: number[] = []
+  return {
+    reset() { ostatnieWartosci.length = 0 },
+    nastepny(wartosc: number): number {
+      for (let poziom = ostatnieWartosci.length - 1; poziom >= 0; poziom -= 1) {
+        if (ostatnieWartosci[poziom] + 1 === wartosc) {
+          ostatnieWartosci.length = poziom + 1
+          ostatnieWartosci[poziom] = wartosc
+          return poziom
+        }
+      }
+      const poziomNajglebszy = ostatnieWartosci.length - 1
+      if (poziomNajglebszy < 0) {
+        ostatnieWartosci.push(wartosc)
+        return 0
+      }
+      if (wartosc <= 1) {
+        // Restart numeracji: pierwsza lista zagnieżdżona powstaje poziom niżej, kolejne restarty zostają na tym poziomie.
+        const poziom = poziomNajglebszy === 0 && poziomNajglebszy + 1 < maksymalnaGlebokoscNumeracjiProgramu ? 1 : poziomNajglebszy
+        ostatnieWartosci.length = poziom
+        ostatnieWartosci[poziom] = wartosc
+        return poziom
+      }
+      // Luka w numeracji (np. 1. 2. 4.): najgłębszy poziom, na którym wartość nadal rośnie.
+      let poziom = poziomNajglebszy
+      while (poziom > 0 && ostatnieWartosci[poziom] >= wartosc) poziom -= 1
+      ostatnieWartosci.length = poziom + 1
+      ostatnieWartosci[poziom] = wartosc
+      return poziom
+    },
+  }
+}
+
 export function wyznaczPoziomyProgramu(wiersze: { tresc: string; poziom: number; jawnyPoziom?: number }[]) {
   const czyLitery = wyznaczLiterowoscOznaczen(wiersze.map((wiersz) => wiersz.tresc))
   const oznaczenia = wiersze.map((wiersz, indeks) => rozpoznajOznaczenieProgramu(wiersz.tresc, czyLitery[indeks])?.oznaczenie)
