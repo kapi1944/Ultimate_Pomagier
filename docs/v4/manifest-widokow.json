@@ -456,6 +456,7 @@
     "src/aplikacja/layout/UkladAplikacji.tsx": {
       "zadanie": "V4-02",
       "powierzchnie": [
+        "BanerAktualizacji otworzSzczegoly={() => { zazadajZakladkiUstawien('WERSJE'); ustawWidok('ustawienia') }}",
         "OknoDialogowe otwarty zamknij={anulujZmianeWidoku} tytul=\"Masz niezapisane zmiany\" etykietaZamkniecia=\"ANULUJ\" klasa=\"uklad-aplikacji__dialog-zmian\" opisId=\"uklad-aplikacji__opis-zmian\"",
         "OknoDialogowe otwarty={czyEdytujeDock} zamknij={() => ustawCzyEdytujeDock(false)} tytul=\"Skróty docka\"",
         "WidokAplikacji widok={aktywnyWidok} key={wersjaWynikuWyszukiwania + aktywnyWidok} zmienZakladkeKartotek={zmienZakladkeKartotek} ustawAktywnyWidok={ustawWidok} wersjaProgramu={wersjaProgramu} wersjaFormularzaSzczegolow={wersjaFormularzaSzczegolow} otworzDokument={otworzDokument} uzytkownikIdProfilu={uzytkownikIdProfilu} wybierzProfil={otworzProfil} otworzRekordPulpitu={() => ustawWidok('zamkniete_szczegoly_organizacyjne_lista')} otworzDokumentyPulpitu={() => ustawWidok('dokumenty_wszystkie')} otworzPaczkePulpitu={() => ustawWidok('checklisty_paczek')}",
@@ -765,7 +766,8 @@
         "details className=\"checklista-paczki__paczka\" id={'paczka-' + paczka.id} key={paczka.id} open",
         "details className=\"checklista-paczki__zrodlo-dyspozycji\"",
         "details open",
-        "window.confirm('Czy checklista została fizycznie wydrukowana?')"
+        "window.confirm('Czy checklista została fizycznie wydrukowana?')",
+        "window.confirm(`Usunąć z checklisty pozycję: ${pozycja.nazwa}?`)"
       ],
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": []
@@ -983,8 +985,24 @@
     "src/moduly/narzedzia/poprawiacz_prezentacji/PanelPrzygotowania.tsx": {
       "zadanie": "V4-17",
       "powierzchnie": [
-        "details"
+        "details",
+        "details open"
       ],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
+    "src/moduly/narzedzia/poprawiacz_prezentacji/IkonaPoprawiacza.tsx": {
+      "zadanie": "V4-17",
+      "powierzchnie": [
+        "header className=\"poprawiacz-panel__naglowek\"",
+        "span className=\"poprawiacz-panel__ikona\""
+      ],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
+    "src/moduly/narzedzia/poprawiacz_prezentacji/PanelPropozycjiPoprawek.tsx": {
+      "zadanie": "V4-17",
+      "powierzchnie": [],
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": []
     },
@@ -1501,6 +1519,16 @@
       "powierzchnie": [
         "details",
         "window.confirm('Czy zapisano otwarte formularze i kopię bezpieczeństwa? Instalacja zamknie aplikację, a następnie uruchomi ją ponownie.')"
+      ],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": [
+        "V4-02"
+      ]
+    },
+    "src/aplikacja/desktop/BanerAktualizacji.tsx": {
+      "zadanie": "V4-22",
+      "powierzchnie": [
+        "aside className=\"baner-aktualizacji\" role=\"status\" aria-label=\"Dostępna nowa wersja\""
       ],
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": [
