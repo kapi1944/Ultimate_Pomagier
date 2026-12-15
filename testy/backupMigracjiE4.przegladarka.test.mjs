@@ -21,7 +21,7 @@ test('kopia E4 zachowuje dane i zdjęcia, odrzuca zmiany i analizuje plik bez za
       await utworzBackupMigracjiE4()
       const czyPustaBazaPowstala = (await indexedDB.databases()).some((baza) => baza.name === nazwaBazy)
       const zapis = JSON.stringify({ wersja: 3, dokumenty: [{ id: 'checklista-1', typ: 'CHECKLISTA_PACZKI', daneDokumentu: {
-        paczki: [{ id: 'paczka-1' }], zalaczniki: [{ id: 'zdjecie-1', typ: 'ZDJECIE_PACZKI', weryfikacjaPaczki: { paczkaId: 'paczka-1', odcisk: 'zawartosc-1' } }],
+        paczki: [{ id: 'paczka-1' }], zalaczniki: [{ id: 'zdjecie-1', typ: 'ZDJECIE_PACZKI', weryfikacjaPaczki: { paczkaId: 'paczka-1', etap: 'PO_SKOMPLETOWANIU', odcisk: 'zawartosc-1' } }],
       } }], historia: [{ id: 'historia-1' }] })
       const kluczSesji = 'ultimatePomagier.sesjaUzytkownika.v1'
       localStorage.setItem(kluczRejestruDokumentow, zapis)
