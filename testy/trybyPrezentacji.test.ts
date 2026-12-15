@@ -180,7 +180,7 @@ test('zmienione bajty obrazu pod ta sama relacja sa wykrywane', async () => {
   assert.ok(porownajPrezentacje(przed, po).some((roznica) => roznica.typ === 'Obraz'))
 })
 import { porownajPiksele } from '../src/moduly/narzedzia/poprawiacz_prezentacji/operacje/porownaniePikseli'
-import { normalizujKolorRoznic } from '../src/moduly/narzedzia/poprawiacz_prezentacji/modele/preferencjePodgladu'
+import { normalizujKolorRoznic, pobierzOrientacjeOkladki, zapiszOrientacjeOkladki } from '../src/moduly/narzedzia/poprawiacz_prezentacji/modele/preferencjePodgladu'
 
 test('porownanie pikselowe toleruje antyaliasing i drobne przesuniecie krawedzi', () => {
   const przed = new Uint8ClampedArray(5 * 5 * 4).fill(255)
@@ -224,4 +224,21 @@ test('nieznane obiekty SmartArt i wykresy pozostaja nietkniete podczas edycji zw
   const baza = await zapiszZmianyPptx(model, new Map([[slajd.czesc, dokument]]))
   const po = await edytujSlajd(baza, baza.slajdy[0], [{ id, fragment: { indeks: 0, tekst: 'Edytowane' } }])
   assert.equal(serializuj(potomkowieXml(po.slajdy[0].dokument, 'SmartArt')[0]), serializuj(potomkowieXml(baza.slajdy[0].dokument, 'SmartArt')[0]))
+})
+
+test('orientacja okladki SEMPER jest zapamietywana osobno dla uzytkownika', () => {
+  const poprzedni = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const dane = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (klucz: string) => dane.get(klucz) ?? null, setItem: (klucz: string, wartosc: string) => { dane.set(klucz, wartosc) } } })
+  try {
+    assert.equal(pobierzOrientacjeOkladki('anna'), 'pionowa')
+    assert.equal(zapiszOrientacjeOkladki('anna', 'pozioma'), true)
+    assert.equal(pobierzOrientacjeOkladki('anna'), 'pozioma')
+    assert.equal(pobierzOrientacjeOkladki('jan'), 'pionowa')
+    dane.set('ultimatePomagier.prezentacje.orientacjaOkladki.v1.jan', 'ukosna')
+    assert.equal(pobierzOrientacjeOkladki('jan'), 'pionowa')
+  } finally {
+    if (poprzedni) Object.defineProperty(globalThis, 'localStorage', poprzedni)
+    else delete (globalThis as { localStorage?: unknown }).localStorage
+  }
 })

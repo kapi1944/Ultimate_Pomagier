@@ -28,6 +28,14 @@ function utworzPdf(liczba, orientacja = 'landscape', format = 'a4') {
   return Buffer.from(pdf.output('arraybuffer'))
 }
 
+/** Przełącza okładki na wskazaną orientację i zwraca grupę jej akcji. Druga orientacja nie jest wtedy widoczna. */
+async function wybierzOkladke(strona, orientacja) {
+  await strona.getByRole('group', { name: 'Orientacja okładki', exact: true }).getByRole('button', { name: new RegExp(`^${orientacja}`, 'i') }).click()
+  const grupa = strona.getByRole('group', { name: `Okładka ${orientacja}`, exact: true })
+  await grupa.waitFor()
+  return grupa
+}
+
 async function otworzNarzedzie(strona) {
   await strona.goto(adres)
   await strona.getByRole('button', { name: 'Otwórz demonstrację Architekta', exact: true }).click()
@@ -50,7 +58,7 @@ test('Poprawiacz: niezalezne okladki, import, mapowanie, druk PDF, ZIP i uniewaz
     await strona.getByLabel('E-mail trenera', { exact: true }).fill('anna@example.test')
     for (const orientacja of ['pionowa', 'pozioma']) {
       const pobranie = strona.waitForEvent('download')
-      await strona.getByRole('group', { name: `Okładka ${orientacja}`, exact: true }).getByRole('button', { name: 'Pobierz edytowalną okładkę PPTX' }).click()
+      await (await wybierzOkladke(strona, orientacja)).getByRole('button', { name: /PPTX, do edycji/ }).click()
       const plik = await pobranie
       const folder = `${katalog}/wypelniona-${orientacja}`
       await mkdir(folder, { recursive: true }); await plik.saveAs(`${folder}/zrodlo.pptx`)
@@ -77,10 +85,15 @@ test('Poprawiacz: niezalezne okladki, import, mapowanie, druk PDF, ZIP i uniewaz
     await strona.getByRole('button', { name: 'Pobierz PDF do druku', exact: true }).click()
     const plikDruku = await druk; await plikDruku.saveAs(`${katalog}/druk-ui.pdf`)
     for (const orientacja of ['pionowa', 'pozioma']) {
-      await strona.getByRole('group', { name: `Okładka ${orientacja}`, exact: true }).getByLabel('Wczytaj PDF tej okładki po eksporcie z PowerPoint').setInputFiles({ name: 'okladka.pdf', mimeType: 'application/pdf', buffer: utworzPdf(1, orientacja === 'pionowa' ? 'portrait' : 'landscape') })
+      await (await wybierzOkladke(strona, orientacja)).getByLabel(/^Wczytaj PDF okładki (pionowej|poziomej) po eksporcie z PowerPoint$/).setInputFiles({ name: 'okladka.pdf', mimeType: 'application/pdf', buffer: utworzPdf(1, orientacja === 'pionowa' ? 'portrait' : 'landscape') })
       await strona.waitForFunction(() => document.querySelector('.poprawiacz-prezentacji')?.getAttribute('aria-busy') === 'false')
       assert.equal(await strona.getByRole('alert').count(), 0, await strona.getByRole('alert').allTextContents())
     }
+    // Przełączanie orientacji nie gubi wczytanych PDF: obie orientacje nadal je mają.
+    const orientacje = strona.getByRole('group', { name: 'Orientacja okładki', exact: true })
+    for (const nazwa of ['Pionowa', 'Pozioma']) await orientacje.getByRole('button', { name: `${nazwa} wczytany PDF`, exact: true }).waitFor()
+    await wybierzOkladke(strona, 'pionowa')
+    await strona.getByText('Ta okładka korzysta z PDF wczytanego z PowerPoint.').waitFor()
     const komplet = strona.waitForEvent('download')
     await strona.getByRole('button', { name: 'Pobierz komplet ZIP', exact: true }).click()
     const plikKompletu = await komplet; await plikKompletu.saveAs(`${katalog}/komplet-ui.zip`)
@@ -96,6 +109,41 @@ test('Poprawiacz: niezalezne okladki, import, mapowanie, druk PDF, ZIP i uniewaz
     assert.deepEqual(bledy, [])
   } catch (blad) { console.error(blad); throw blad }
   finally { await przegladarka.close() }
+})
+
+test('Okładki SEMPER: przełącznik orientacji pokazuje akcje jednej orientacji i zapamiętuje wybór', { timeout: 120000 }, async () => {
+  const przegladarka = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const strona = await przegladarka.newPage({ viewport: { width: 1280, height: 900 } })
+    const bledy = []; strona.on('pageerror', (blad) => bledy.push(blad.message))
+    await mkdir(katalog, { recursive: true })
+    await otworzNarzedzie(strona)
+    await strona.getByLabel('Nazwa szkolenia', { exact: true }).fill('Szkolenie regresyjne SEMPER')
+    const orientacje = strona.getByRole('group', { name: 'Orientacja okładki', exact: true })
+    for (const [orientacja, druga, biernik] of [['pozioma', 'pionowa', 'poziomą'], ['pionowa', 'pozioma', 'pionową']]) {
+      const grupa = await wybierzOkladke(strona, orientacja)
+      assert.equal(await orientacje.getByRole('button', { pressed: true }).count(), 1)
+      assert.equal(await strona.getByRole('group', { name: `Okładka ${druga}`, exact: true }).count(), 0)
+      assert.deepEqual(await grupa.locator('.poprawiacz-prezentacji__pobierania-okladki').getByRole('button').evaluateAll((przyciski) => przyciski.map((przycisk) => przycisk.getAttribute('aria-label'))), ['PDF, druk A4', 'PNG, obraz', 'PPTX, do edycji'].map((opis) => `Pobierz okładkę ${biernik}: ${opis}`))
+      assert.deepEqual(await grupa.locator('.poprawiacz-prezentacji__ikona-format').allTextContents(), ['PDF', 'PNG', 'PPTX'])
+      // Akcja korzysta z tej samej logiki generowania co wcześniej: plik ma nazwę i treść okładki tej orientacji.
+      const pobranie = strona.waitForEvent('download')
+      await grupa.getByRole('button', { name: /PPTX, do edycji/ }).click()
+      const plik = await pobranie
+      assert.equal(plik.suggestedFilename(), `okladka_${orientacja}.pptx`)
+      const zip = await JSZip.loadAsync(await readFile(await plik.path()))
+      assert.ok(zip.file('ppt/presentation.xml'))
+    }
+    await strona.reload()
+    await strona.getByRole('heading', { name: 'Poprawiacz prezentacji', exact: true }).waitFor()
+    await strona.getByRole('group', { name: 'Okładka pionowa', exact: true }).waitFor()
+    await wybierzOkladke(strona, 'pozioma')
+    await strona.reload()
+    await strona.getByRole('group', { name: 'Okładka pozioma', exact: true }).waitFor()
+    assert.equal(await strona.getByRole('group', { name: 'Orientacja okładki', exact: true }).getByRole('button', { name: 'Pozioma', exact: true }).getAttribute('aria-pressed'), 'true')
+    await strona.locator('section[aria-label="Generator okładek SEMPER"]').screenshot({ path: `${katalog}/okladki-przelacznik.png` })
+    assert.deepEqual(bledy, [])
+  } finally { await przegladarka.close() }
 })
 
 test('PowerPoint: automatyczny render po edycji i ponowne otwarcie okładek PPTX oraz eksport PDF i PNG', {
@@ -124,9 +172,9 @@ test('PowerPoint: automatyczny render po edycji i ponowne otwarcie okładek PPTX
     await strona.getByLabel('Trener', { exact: true }).fill('Anna Kowalska')
     await strona.getByLabel('E-mail trenera', { exact: true }).fill('anna@example.test')
     const adresWzorca = '**/szablony/prezentacje/semper-pion.pptx'
-    const pionowa = strona.getByRole('group', { name: 'Okładka pionowa', exact: true })
+    const pionowa = await wybierzOkladke(strona, 'pionowa')
     await strona.route(adresWzorca, (trasa) => trasa.fulfill({ status: 404 }))
-    await pionowa.getByRole('button', { name: 'Pobierz edytowalną okładkę PPTX' }).click()
+    await pionowa.getByRole('button', { name: /PPTX, do edycji/ }).click()
     await strona.getByRole('alert').filter({ hasText: /semper-pion\.pptx/ }).waitFor()
     await strona.getByText('Diagnostyka eksportu (1)', { exact: true }).waitFor()
     await strona.unroute(adresWzorca)
@@ -137,21 +185,21 @@ test('PowerPoint: automatyczny render po edycji i ponowne otwarcie okładek PPTX
       return readFile(await plik.path())
     }
     for (const orientacja of ['pionowa', 'pozioma']) {
-      const grupa = strona.getByRole('group', { name: `Okładka ${orientacja}`, exact: true })
-      const pptx = await pobierz(grupa.getByRole('button', { name: 'Pobierz edytowalną okładkę PPTX' }))
+      const grupa = await wybierzOkladke(strona, orientacja)
+      const pptx = await pobierz(grupa.getByRole('button', { name: /PPTX, do edycji/ }))
       const wynik = await renderuj(pptx, true)
       assert.equal((await PDFDocument.load(wynik.pdf)).getPageCount(), 1)
       await writeFile(join(katalog, `powerpoint-${orientacja}.png`), wynik.png)
-      await grupa.getByLabel('Wczytaj PDF tej okładki po eksporcie z PowerPoint').setInputFiles({ name: 'powerpoint.pdf', mimeType: 'application/pdf', buffer: wynik.pdf })
+      await grupa.getByLabel(/^Wczytaj PDF okładki (pionowej|poziomej) po eksporcie z PowerPoint$/).setInputFiles({ name: 'powerpoint.pdf', mimeType: 'application/pdf', buffer: wynik.pdf })
       if (orientacja === 'pionowa') {
         await strona.evaluate(() => {
           window.przywrocKodowaniePng = HTMLCanvasElement.prototype.toBlob
           HTMLCanvasElement.prototype.toBlob = (zapisz) => zapisz(null)
         })
-        await grupa.getByRole('button', { name: /Pobierz PNG/ }).click()
+        await grupa.getByRole('button', { name: /PNG, obraz/ }).click()
         await strona.getByRole('alert').filter({ hasText: /Generowanie okładki \(pionowa, PNG\)/ }).waitFor()
       }
-      const pdf = await pobierz(grupa.getByRole('button', { name: /PDF A4/ }))
+      const pdf = await pobierz(grupa.getByRole('button', { name: /PDF, druk A4/ }))
       if (orientacja === 'pionowa') {
         await strona.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.przywrocKodowaniePng })
       }
@@ -160,7 +208,7 @@ test('PowerPoint: automatyczny render po edycji i ponowne otwarcie okładek PPTX
       const { width: szerokosc, height: wysokosc } = dokument.getPage(0).getSize()
       assert.ok(Math.abs(szerokosc * 25.4 / 72 - (orientacja === 'pionowa' ? 210 : 297)) < .1)
       assert.ok(Math.abs(wysokosc * 25.4 / 72 - (orientacja === 'pionowa' ? 297 : 210)) < .1)
-      const png = await pobierz(grupa.getByRole('button', { name: /Pobierz PNG/ }))
+      const png = await pobierz(grupa.getByRole('button', { name: /PNG, obraz/ }))
       assert.equal(png.subarray(1, 4).toString(), 'PNG')
       assert.equal(png.readUInt32BE(16), orientacja === 'pionowa' ? 2480 : 3508)
       await writeFile(join(katalog, `eksport-${orientacja}.pdf`), pdf)
@@ -196,7 +244,7 @@ test('PowerPoint: automatyczny render po edycji i ponowne otwarcie okładek PPTX
     assert.notEqual(await plotno.evaluate((element) => element.toDataURL()), przed)
     assert.equal(numerRenderu, 4)
     await strona.getByLabel('Źródło okładki').selectOption('pierwszySlajd')
-    assert.equal((await PDFDocument.load(await pobierz(pionowa.getByRole('button', { name: /PDF A4/ })))).getPageCount(), 1)
+    assert.equal((await PDFDocument.load(await pobierz((await wybierzOkladke(strona, 'pionowa')).getByRole('button', { name: /PDF, druk A4/ })))).getPageCount(), 1)
     await tryby.screenshot({ path: join(katalog, 'powerpoint-podglad-po-edycji.png') })
   } finally {
     await przegladarka.close()

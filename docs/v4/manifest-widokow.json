@@ -959,6 +959,12 @@
       "ukonczoneEtapy": [],
       "wspoldzieloneZ": []
     },
+    "src/moduly/narzedzia/poprawiacz_prezentacji/eksport/IkonyOkladek.tsx": {
+      "zadanie": "V4-17",
+      "powierzchnie": [],
+      "ukonczoneEtapy": [],
+      "wspoldzieloneZ": []
+    },
     "src/moduly/narzedzia/poprawiacz_prezentacji/eksport/PanelEksportu.tsx": {
       "zadanie": "V4-17",
       "powierzchnie": [

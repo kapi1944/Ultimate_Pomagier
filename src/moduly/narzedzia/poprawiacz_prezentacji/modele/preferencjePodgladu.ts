@@ -21,3 +21,21 @@ export function zapiszKolorRoznic(uzytkownik: string, kolor: string) {
   try { localStorage.setItem(kluczKoloru(uzytkownik), kolor); return true }
   catch { return false }
 }
+
+export type OrientacjaOkladkiPreferencji = 'pionowa' | 'pozioma'
+const domyslnaOrientacjaOkladki: OrientacjaOkladkiPreferencji = 'pionowa'
+const kluczOrientacjiOkladki = (uzytkownik: string) => `ultimatePomagier.prezentacje.orientacjaOkladki.v1.${uzytkownik}`
+const czyOrientacjaOkladki = (wartosc: unknown): wartosc is OrientacjaOkladkiPreferencji => wartosc === 'pionowa' || wartosc === 'pozioma'
+
+export function pobierzOrientacjeOkladki(uzytkownik: string): OrientacjaOkladkiPreferencji {
+  try {
+    const orientacja = localStorage.getItem(kluczOrientacjiOkladki(uzytkownik))
+    return czyOrientacjaOkladki(orientacja) ? orientacja : domyslnaOrientacjaOkladki
+  } catch { return domyslnaOrientacjaOkladki }
+}
+
+export function zapiszOrientacjeOkladki(uzytkownik: string, orientacja: OrientacjaOkladkiPreferencji) {
+  if (!czyOrientacjaOkladki(orientacja)) return false
+  try { localStorage.setItem(kluczOrientacjiOkladki(uzytkownik), orientacja); return true }
+  catch { return false }
+}

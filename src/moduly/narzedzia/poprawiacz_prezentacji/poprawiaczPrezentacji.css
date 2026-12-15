@@ -113,6 +113,23 @@
 .poprawiacz-prezentacji__pola label { display: grid; gap: 6px; }
 .poprawiacz-prezentacji__pola .poprawiacz-prezentacji__wybor { display: flex; }
 .poprawiacz-prezentacji input:not([type="checkbox"]), .poprawiacz-prezentacji select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; padding: 8px; font: inherit; color: var(--ui-tekst); background: var(--ui-pole); border: 1px solid var(--ui-obramowanie); border-radius: 4px; }
+.poprawiacz-prezentacji__ukryte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.poprawiacz-prezentacji__orientacje { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: 4px; padding: 4px; border: 1px solid var(--ui-obramowanie); border-radius: 8px; background: var(--ui-pole); }
+.narzedzia .poprawiacz-prezentacji__orientacje > button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px 6px 8px; border-color: transparent; background: transparent; color: var(--ui-tekst-drugi); }
+.narzedzia .poprawiacz-prezentacji__orientacje > button[aria-pressed="true"] { border-color: var(--ui-focus); background: color-mix(in srgb, var(--ui-pole) 80%, var(--ui-focus)); color: var(--ui-tekst); font-weight: 700; }
+.poprawiacz-prezentacji__miniatura-orientacji { flex: none; }
+.poprawiacz-prezentacji__miniatura-orientacji rect { fill: color-mix(in srgb, currentColor 18%, transparent); stroke: currentColor; stroke-width: 1.5; }
+.poprawiacz-prezentacji__znacznik-okladki { padding: 2px 6px; border-radius: 999px; background: var(--ui-success-tlo); color: var(--ui-success); font-size: var(--ui-tekst-maly); font-weight: 400; }
+.poprawiacz-prezentacji__pobierania-okladki { display: flex; flex-wrap: wrap; gap: 10px; }
+.narzedzia .poprawiacz-prezentacji__pobierania-okladki > button { display: inline-flex; align-items: center; gap: 10px; min-width: 9.5rem; padding: 8px 14px 8px 10px; }
+.poprawiacz-prezentacji__ikona-pliku { flex: none; --kolor-formatu: var(--ui-akcent); }
+.poprawiacz-prezentacji__ikona-pliku--pdf { --kolor-formatu: var(--ui-error); }
+.poprawiacz-prezentacji__ikona-pliku--png { --kolor-formatu: var(--ui-info); }
+.poprawiacz-prezentacji__ikona-pliku--pptx { --kolor-formatu: var(--ui-warning); }
+.poprawiacz-prezentacji__ikona-kartka { fill: var(--ui-powierzchnia); stroke: var(--ui-tekst-drugi); stroke-width: 1.5; }
+.poprawiacz-prezentacji__ikona-rog { fill: none; stroke: var(--ui-tekst-drugi); stroke-width: 1.5; }
+.poprawiacz-prezentacji__ikona-opaska { fill: var(--kolor-formatu); }
+.poprawiacz-prezentacji__ikona-format { fill: var(--ui-tlo); font: 700 8.5px/1 system-ui, sans-serif; letter-spacing: .02em; }
 .poprawiacz-prezentacji__wydruk { display: block; width: 100%; max-width: 1100px; height: auto; border: 1px solid var(--ui-obramowanie); background: white; }
 
 @media (max-width: 900px) {
