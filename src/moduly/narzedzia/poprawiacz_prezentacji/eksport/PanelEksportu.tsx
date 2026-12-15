@@ -10,14 +10,26 @@ import { pobierzPlikMaterialow, wygenerujKompletZip, wygenerujPdfDruku, wygeneru
 import type { PlikMaterialow } from './eksportMaterialow'
 import type { RenderPodgladu } from '../TrybyPrezentacji'
 import PodgladWydruku from './PodgladWydruku'
+import { IkonaPlikuFormatu, MiniaturaOrientacji } from './IkonyOkladek'
+import { useKontekstUzytkownika } from '../../../../aplikacja/logowanie/useKontekstUzytkownika'
+import { pobierzOrientacjeOkladki, zapiszOrientacjeOkladki } from '../modele/preferencjePodgladu'
 
 type Wlasciwosci = { render: RenderPodgladu | null; odbierzRender: (render: RenderPodgladu) => void; model: ModelPptx | null; nazwa: string; daneOkladki: DaneOkladki; czyZajety: boolean; ustawZajety: (wartosc: boolean) => void }
-type RenderOkladki = { kluczDanych: string; bufor: ArrayBuffer }
+type RenderOkladki = { kluczDanych: string; bufor: ArrayBuffer; wczytany?: boolean }
+
+const orientacjeOkladek = ['pionowa', 'pozioma'] as const
+const nazwyOrientacji: Record<OrientacjaOkladki, { mianownik: string; dopelniacz: string; biernik: string }> = {
+  pionowa: { mianownik: 'Pionowa', dopelniacz: 'pionowej', biernik: 'pionową' },
+  pozioma: { mianownik: 'Pozioma', dopelniacz: 'poziomej', biernik: 'poziomą' },
+}
 
 export default function PanelEksportu({ model, nazwa, daneOkladki, czyZajety, ustawZajety, odbierzRender, render }: Wlasciwosci) {
+  const { zalogowanyUzytkownik } = useKontekstUzytkownika()
+  const uzytkownik = zalogowanyUzytkownik?.id ?? 'anonim'
   const [ustawienia, ustawUstawienia] = useState(domyslneUstawieniaDruku)
   const [okladki, ustawOkladki] = useState<Partial<Record<OrientacjaOkladki, RenderOkladki>>>({})
   const [zrodloOkladki, ustawZrodloOkladki] = useState<'szablon' | 'pierwszySlajd'>('szablon')
+  const [orientacjaOkladki, ustawOrientacjeOkladki] = useState<OrientacjaOkladki>(() => pobierzOrientacjeOkladki(uzytkownik))
   const [blad, ustawBlad] = useState('')
   const [bledyEksportu, ustawBledyEksportu] = useState<string[]>([])
   const [postep, ustawPostep] = useState('')
@@ -106,11 +118,26 @@ export default function PanelEksportu({ model, nazwa, daneOkladki, czyZajety, us
     pobierzPlikMaterialow(plik, nazwa)
   }
 
+  function wybierzOrientacjeOkladki(orientacja: OrientacjaOkladki) {
+    ustawOrientacjeOkladki(orientacja)
+    if (!zapiszOrientacjeOkladki(uzytkownik, orientacja)) ustawBlad('Nie zapisano wyboru orientacji okładki. Wybór działa w bieżącej sesji.')
+  }
+
+  /** Okładka korzysta z PDF wczytanego z PowerPoint, dopóki dane szkolenia się nie zmienią. */
+  function czyWczytanaOkladka(orientacja: OrientacjaOkladki) {
+    const okladka = okladki[orientacja]
+    return zrodloOkladki === 'szablon' && okladka?.wczytany === true && okladka.kluczDanych === kluczDanych
+  }
+
   async function pobierzDruk() {
     const pliki = await wygenerujPdfDruku(await zapewnijPdf(), plan, ustawPostep)
     if (pliki.length === 1) pobierzPlikMaterialow(pliki[0].plik, `${nazwaBazowa}_${pliki[0].nazwa}`)
     else pobierzPlikMaterialow(await wygenerujKompletZip(pliki, plan.map((pozycja) => `${pozycja.nazwa}.pdf: ${zaleceniaDruku(pozycja.ustawienia)}`).join('\n\n')), `${nazwaBazowa}_DRUK.zip`)
   }
+
+  const orientacja = orientacjaOkladki
+  const { dopelniacz, biernik } = nazwyOrientacji[orientacja]
+  const opisPobrania = (format: string, rodzaj: string) => `Pobierz okładkę ${biernik}: ${format}, ${rodzaj}`
 
   return <>
     {model && <section className="narzedzia__panel" aria-labelledby="poprawiacz-eksport">
@@ -154,21 +181,32 @@ export default function PanelEksportu({ model, nazwa, daneOkladki, czyZajety, us
       <p>Okładki korzystają z danych szkolenia powyżej oraz oryginalnych grafik, logo i kodów QR. Pion i poziom mają osobne szablony.</p>
       {model && <label>Źródło okładki<select disabled={czyZajety} value={zrodloOkladki} onChange={(zdarzenie) => ustawZrodloOkladki(zdarzenie.target.value as typeof zrodloOkladki)}><option value="szablon">Szablony SEMPER — osobna kompozycja pionowa i pozioma</option><option value="pierwszySlajd">Pierwszy slajd — cała treść, proporcjonalne dopasowanie do A4</option></select></label>}
       {zrodloOkladki === 'pierwszySlajd' && <p>Edytowalny PPTX jest dostępny dla okładek z szablonów SEMPER.</p>}
-      {(['pionowa', 'pozioma'] as const).map((orientacja) => <fieldset key={orientacja} disabled={czyZajety} className="poprawiacz-prezentacji__pola"><legend>Okładka {orientacja}</legend>
-        <div className="poprawiacz-prezentacji__akcje"><button type="button" onClick={() => void wykonaj(async () => { const pdf = await pdfOkladki(orientacja); pobierzPlikMaterialow(pdf.plik, pdf.nazwa) })}>Pobierz okładkę {orientacja === 'pionowa' ? 'pionową' : 'poziomą'} — PDF A4</button>
-          <button type="button" onClick={() => void wykonaj(async () => { const png = await pngOkladki(orientacja, await pdfOkladki(orientacja)); pobierzPlikMaterialow(png.plik, png.nazwa) })}>Pobierz PNG — {orientacja}</button>
-          {zrodloOkladki === 'szablon' && <button type="button" onClick={() => void wykonaj(() => pobierzPptxOkladki(orientacja))}>Pobierz edytowalną okładkę PPTX</button>}</div>
-        <label>Wczytaj PDF tej okładki po eksporcie z PowerPoint<input type="file" accept=".pdf" onChange={(zdarzenie) => {
+      <div className="poprawiacz-prezentacji__orientacje" role="group" aria-label="Orientacja okładki">
+        {orientacjeOkladek.map((opcja) => <button key={opcja} type="button" aria-pressed={orientacja === opcja} onClick={() => wybierzOrientacjeOkladki(opcja)}>
+          <MiniaturaOrientacji orientacja={opcja} />
+          <span>{nazwyOrientacji[opcja].mianownik}</span>
+          {czyWczytanaOkladka(opcja) && <span className="poprawiacz-prezentacji__znacznik-okladki">wczytany PDF</span>}
+        </button>)}
+      </div>
+      <fieldset key={orientacja} disabled={czyZajety} className="poprawiacz-prezentacji__pola">
+        <legend className="poprawiacz-prezentacji__ukryte">Okładka {orientacja}</legend>
+        <div className="poprawiacz-prezentacji__pobierania-okladki">
+          <button type="button" aria-label={opisPobrania('PDF', 'druk A4')} title={opisPobrania('PDF', 'druk A4')} onClick={() => void wykonaj(async () => { const pdf = await pdfOkladki(orientacja); pobierzPlikMaterialow(pdf.plik, pdf.nazwa) })}><IkonaPlikuFormatu format="PDF" /><span>Druk A4</span></button>
+          <button type="button" aria-label={opisPobrania('PNG', 'obraz')} title={opisPobrania('PNG', 'obraz')} onClick={() => void wykonaj(async () => { const png = await pngOkladki(orientacja, await pdfOkladki(orientacja)); pobierzPlikMaterialow(png.plik, png.nazwa) })}><IkonaPlikuFormatu format="PNG" /><span>Obraz</span></button>
+          {zrodloOkladki === 'szablon' && <button type="button" aria-label={opisPobrania('PPTX', 'do edycji')} title={opisPobrania('PPTX', 'do edycji')} onClick={() => void wykonaj(() => pobierzPptxOkladki(orientacja))}><IkonaPlikuFormatu format="PPTX" /><span>Do edycji</span></button>}
+        </div>
+        <label>Wczytaj PDF okładki {dopelniacz} po eksporcie z PowerPoint<input type="file" accept=".pdf" onChange={(zdarzenie) => {
           const plik = zdarzenie.target.files?.[0]; zdarzenie.target.value = ''
           if (plik) void wykonaj(async () => {
             const dane = await plik.arrayBuffer(); await sprawdzPdfPrezentacji(dane, 1)
             const dokument = await otworzPdfPrezentacji(dane)
             try { const widok = (await dokument.getPage(1)).getViewport({ scale: 1 }); if ((widok.width > widok.height) !== (orientacja === 'pozioma')) throw new Error('Orientacja PDF nie odpowiada wybranej okładce.') }
             finally { await dokument.loadingTask.destroy() }
-            ustawOkladki((obecne) => ({ ...obecne, [orientacja]: { kluczDanych, bufor: dane } }))
+            ustawOkladki((obecne) => ({ ...obecne, [orientacja]: { kluczDanych, bufor: dane, wczytany: true } }))
           })
         }} /></label>
-      </fieldset>)}
+        {czyWczytanaOkladka(orientacja) && <p className="narzedzia__opis">Ta okładka korzysta z PDF wczytanego z PowerPoint.</p>}
+      </fieldset>
     </section>
     {blad && <p role="alert">{blad}</p>}{postep && <p role="status">{postep}</p>}
     {bledyEksportu.length > 0 && <details><summary>Diagnostyka eksportu ({bledyEksportu.length})</summary>
