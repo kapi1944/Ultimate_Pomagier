@@ -260,10 +260,6 @@
 .checklista-paczki__pola-szczegolow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .checklista-paczki__pola-szczegolow label { margin: 0; font-size: .8rem; }
 .checklista-paczki__pola-szczegolow textarea { min-height: 52px; }
-.checklista-paczki__porownanie-ilosci { display: inline-flex; align-items: baseline; gap: .6em; white-space: nowrap; }
-.checklista-paczki__porownanie-ilosci strong { font-size: 1.2em; }
-.checklista-paczki__porownanie-ilosci small { font-size: .8em; font-weight: 400; }
-.checklista-paczki__wydruk .checklista-paczki__porownanie-ilosci small { font-size: 9pt; }
 .checklista-paczki__wydruk-tabela-danych th,
 .checklista-paczki__wydruk-tabela-szczegolow th,
 .checklista-paczki__wydruk-tabela-logotypow th,
@@ -350,8 +346,8 @@
 .checklista-paczki__tabela-materialow th:nth-child(1) { width: 36px; }
 .checklista-paczki__tabela-materialow th:nth-child(3) { width: 70px; }
 .checklista-paczki__tabela-materialow th:nth-child(4) { width: 60px; }
-.checklista-paczki__tabela-materialow th:nth-child(5) { width: 100px; }
-.checklista-paczki__tabela-materialow th:nth-child(6) { width: 110px; }
+.checklista-paczki__tabela-materialow th:nth-child(5) { width: 86px; }
+.checklista-paczki__tabela-materialow th:nth-child(6) { width: 128px; }
 .checklista-paczki__tabela-materialow td { padding: 4px; border-top: 1px solid var(--checklista-obramowanie); vertical-align: middle; }
 .checklista-paczki__material :is(input, button) { min-height: 34px; padding: 4px 6px; font-size: 13px; }
 .checklista-paczki__material input { min-width: 0; }
@@ -406,7 +402,9 @@
 .checklista-paczki__status-materialu { width: 100%; white-space: normal; }
 .checklista-paczki__status-materialu:disabled { opacity: 1; background: transparent; border-color: transparent; }
 .checklista-paczki__akcje-materialu { white-space: nowrap; }
-.checklista-paczki__menu-materialu { display: inline-block; position: relative; margin-left: 4px; }
+.checklista-paczki__akcje-materialu button { padding-inline: 5px; }
+.checklista-paczki__akcje-materialu .checklista-paczki__usun-materialu { min-width: 26px; margin-left: 3px; }
+.checklista-paczki__menu-materialu { display: inline-block; position: relative; margin-left: 3px; }
 .checklista-paczki__menu-akcje { position: absolute; right: 0; top: 100%; z-index: 3; display: grid; gap: 4px; width: 160px; padding: 6px; border: 1px solid var(--checklista-obramowanie); border-radius: 7px; background: var(--ui-panel); box-shadow: 0 8px 20px rgba(0, 0, 0, .12); }
 .checklista-paczki__menu-akcje button { text-align: left; }
 .checklista-paczki__sygnal { display: block; color: var(--ui-warning); white-space: normal; }

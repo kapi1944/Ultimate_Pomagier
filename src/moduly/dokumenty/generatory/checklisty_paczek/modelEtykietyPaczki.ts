@@ -2,6 +2,7 @@ import { pobierzLogoOrganizatora } from '../../../../wspolne/dokumenty/logoOrgan
 import { zbudujKontekstZeSzczegolow } from '../../../../wspolne/integracje/szczegolyDoDokumentow/zbudujKontekstZeSzczegolow'
 import { czyPozycjaJestAktywna, pobierzKluczKoloruKategorii, formatujDateDoWydruku, pobierzDaneSzkoleniaChecklisty, pobierzIloscPozycji } from './modelChecklistyPaczki'
 import type { DokumentChecklistyPaczki, SzczegolyDoChecklisty } from './rejestrChecklistPaczek'
+import { pobierzUwagiDoWydruku } from './dyspozycjeChecklistyPaczki'
 import { normalizujUstawieniaEtykiety, pobierzKategorieMaterialuUniwersalnego } from './ustawieniaEtykietyPaczki'
 
 export const celeEtykiety = { s: 'Szczegóły', k: 'Kompletowanie', m: 'Materiały' } as const
@@ -67,7 +68,7 @@ export function pobierzEtykietyPaczek(dokument: DokumentChecklistyPaczki, szczeg
       .sort((pierwsza, druga) => (kategorie.get(pierwsza.kategoriaId) ?? 0) - (kategorie.get(druga.kategoriaId) ?? 0) || pierwsza.kolejnosc - druga.kolejnosc)
       .map((pozycja) => ({
         id: pozycja.id, nazwa: pozycja.nazwa, ilosc: pobierzIloscPozycji(pozycja, paczka.liczbaKompletow ?? uczestnicy, new Set(terminy).size).koncowa,
-        uwagi: pozycja.uwagiDrukowane,
+        uwagi: pobierzUwagiDoWydruku(pozycja.uwagiDrukowane),
       }))
     const kategoriePozycji = new Map(pozycjeZrodlowe.map((pozycja) => [pozycja.id, nazwyKategorii.get(dane.pozycje.find((zrodlowa) => zrodlowa.id === pozycja.id)?.kategoriaId ?? '') ?? '']))
     const pozycje = ustawienia.rodzaj === 'uniwersalna'
