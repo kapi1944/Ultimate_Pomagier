@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { ModelPptx } from '../pptx/modelPptx'
+import { utworzWycinekPptx } from '../pptx/wycinekPptx'
 
 export async function otworzPdfPrezentacji(bufor: ArrayBuffer) {
   const biblioteka = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -18,7 +19,7 @@ export async function sprawdzPdfPrezentacji(bufor: ArrayBuffer, liczbaSlajdow: n
   } finally { await dokument.loadingTask.destroy() }
 }
 
-const renderyWToku = new WeakMap<ModelPptx, ReturnType<typeof uruchomRenderPptx>>()
+const renderyWToku = new WeakMap<ModelPptx, Promise<Awaited<ReturnType<typeof uruchomRenderPptx>>>>()
 
 export async function czyPlatformaRenderujePptx() {
   if (!isTauri()) return false
@@ -29,25 +30,30 @@ export async function czyPlatformaRenderujePptx() {
 export function renderujPptxDoPdf(model: ModelPptx) {
   const renderWToku = renderyWToku.get(model)
   if (renderWToku) return renderWToku
-  const render = uruchomRenderPptx(model).finally(() => renderyWToku.delete(model))
+  const render = uruchomRenderPptx(model.buforZrodlowy, model.slajdy.length).finally(() => renderyWToku.delete(model))
   renderyWToku.set(model, render)
   return render
 }
 
-async function uruchomRenderPptx(model: ModelPptx) {
+/** Szybki render pierwszych slajdów: PDF ma `liczba` stron, odpowiadających slajdom 1..liczba. */
+export async function renderujPoczatekPptxDoPdf(model: ModelPptx, liczba: number) {
+  return uruchomRenderPptx(await utworzWycinekPptx(model, liczba), liczba)
+}
+
+async function uruchomRenderPptx(bufor: ArrayBuffer, liczbaSlajdow: number) {
   if (!isTauri()) throw new Error('Automatyczne renderowanie PPTX jest dostępne w aplikacji desktop. W przeglądarce i Androidzie wczytaj PDF zapisany z aktualnej kopii PPTX.')
   if (!await czyPlatformaRenderujePptx()) throw new Error('Na tym urządzeniu wczytaj PDF zapisany z aktualnej kopii PPTX. Automatyczne renderowanie wymaga aplikacji desktop Windows lub Linux.')
   let odpowiedz: ArrayBuffer | number[]
-  try { odpowiedz = await invoke('renderuj_prezentacje', model.buforZrodlowy) }
+  try { odpowiedz = await invoke('renderuj_prezentacje', bufor) }
   catch (blad) { throw new Error(typeof blad === 'string' ? blad : 'Nie udało się wyrenderować PPTX lokalnie.', { cause: blad }) }
   const wynik = Array.isArray(odpowiedz) ? new Uint8Array(odpowiedz).buffer : odpowiedz
   if (!(wynik instanceof ArrayBuffer) || wynik.byteLength < 4) throw new Error('Renderer zwrócił niepoprawną odpowiedź.')
   const koniecOpisu = 4 + new DataView(wynik).getUint32(0, true)
   if (koniecOpisu >= wynik.byteLength) throw new Error('Renderer nie zwrócił pliku PDF.')
   const opis: { silnik: 'PowerPoint' | 'LibreOffice'; uwagi: string[] } = JSON.parse(new TextDecoder().decode(new Uint8Array(wynik, 4, koniecOpisu - 4)))
-  const bufor = wynik.slice(koniecOpisu)
-  await sprawdzPdfPrezentacji(bufor, model.slajdy.length)
-  return { bufor, ...opis }
+  const pdf = wynik.slice(koniecOpisu)
+  await sprawdzPdfPrezentacji(pdf, liczbaSlajdow)
+  return { bufor: pdf, ...opis }
 }
 
 export async function renderujStronePdf(dokument: PDFDocumentProxy, numer: number, szerokoscPikseli: number, czySzara = false, sygnal?: AbortSignal, proporcjaSlajdu?: number) {

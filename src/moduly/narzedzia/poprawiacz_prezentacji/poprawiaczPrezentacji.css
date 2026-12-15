@@ -198,3 +198,10 @@
 .poprawiacz-prezentacji__etapy [data-ukonczony] { color: var(--ui-tekst); }
 .poprawiacz-prezentacji__etapy [data-ukonczony] .poprawiacz-prezentacji__numer-etapu { background: var(--ui-akcent-mocny); }
 .poprawiacz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.prezentacja-propozycje__lista { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; display: grid; gap: 8px; }
+.prezentacja-propozycje__lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--ui-obramowanie); }
+.prezentacja-propozycje__opis { flex: 1 1 240px; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.prezentacja-propozycje__stan { color: var(--ui-tekst-drugi); }
+.prezentacja-propozycje li[data-wdrozona] .prezentacja-propozycje__stan { color: var(--ui-akcent); }
+.prezentacja-propozycje button { min-height: 44px; }
