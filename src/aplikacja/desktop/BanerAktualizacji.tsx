@@ -19,6 +19,9 @@ export default function BanerAktualizacji({ otworzSzczegoly }: Wlasciwosci) {
   const [wydanie, ustawWydanie] = useState<PlikWydania | undefined>()
 
   useEffect(() => {
+    // Serwer deweloperski (także testy przeglądarkowe) nie jest wydaniem: nie odpytuje API GitHub w tle,
+    // bo anonimowy limit zapytań kończy się błędami 403 w konsoli. Ręczne sprawdzenie w Ustawieniach działa bez zmian.
+    if (import.meta.env.DEV) return
     let aktywny = true
     let kontroler: AbortController | undefined
     async function sprawdz() {
