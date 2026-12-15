@@ -9,6 +9,7 @@ import { pobierzKopiePptx, zapiszPptx } from './pptx/zapiszPptx'
 import TrybyPrezentacji, { type RenderPodgladu } from './TrybyPrezentacji'
 import type { ModelPptx } from './pptx/modelPptx'
 import { odtworzTransakcje, utworzTransakcje } from './operacje/historiaPrezentacji'
+import IkonaPoprawiacza, { NaglowekPanelu, type TypIkonyPoprawiacza } from './IkonaPoprawiacza'
 import PanelAnalizy from './analiza/PanelAnalizy'
 import PanelPrzygotowania from './PanelPrzygotowania'
 import PanelEksportu from './eksport/PanelEksportu'
@@ -144,8 +145,12 @@ export default function WidokPoprawiaczaPrezentacji() {
         <p>Analizuj, poprawiaj i przygotowuj prezentacje PowerPoint zgodnie ze standardami SEMPER.</p>
       </header>
       <ol className="poprawiacz-prezentacji__etapy" aria-label="Etapy pracy z prezentacją">
-        {['PLIK', 'ANALIZA', 'POPRAWKI', 'PRZYGOTOWANIE DO DRUKU'].map((nazwa, indeks) => (
-          <li key={nazwa} aria-current={indeks === etap ? 'step' : undefined}><span aria-hidden="true">{indeks + 1}.</span> {nazwa}</li>
+        {([['PLIK', 'plik'], ['ANALIZA', 'analiza'], ['POPRAWKI', 'poprawki'], ['PRZYGOTOWANIE DO DRUKU', 'druk']] as [string, TypIkonyPoprawiacza][]).map(([nazwa, ikona], indeks) => (
+          <li key={nazwa} aria-current={indeks === etap ? 'step' : undefined} data-ukonczony={indeks < etap || undefined}>
+            <span className="poprawiacz-prezentacji__numer-etapu" aria-hidden="true">{indeks < etap ? <IkonaPoprawiacza typ="gotowe" /> : indeks + 1}</span>
+            <IkonaPoprawiacza typ={ikona} /> {nazwa}
+            {indeks < etap && <span className="poprawiacz-sr">(ukończony)</span>}
+          </li>
         ))}
       </ol>
       {dane.blad && <p role="alert">{dane.blad}</p>}
@@ -154,7 +159,7 @@ export default function WidokPoprawiaczaPrezentacji() {
       <div className="poprawiacz-prezentacji__uklad poprawiacz-prezentacji__uklad--przygotowanie">
         <div className="poprawiacz-prezentacji__lewy-panel">
           <section className="narzedzia__panel" aria-labelledby="poprawiacz-plik">
-            <h2 id="poprawiacz-plik">Plik prezentacji</h2>
+            <NaglowekPanelu id="poprawiacz-plik" ikona="plik" tytul="Plik prezentacji" opis="Krok 1: wskaż PPTX, następnie uruchom analizę." />
             <div className={czyPrzeciagany ? 'poprawiacz-prezentacji__plik poprawiacz-prezentacji__plik--przeciagany' : 'poprawiacz-prezentacji__plik'}
               onDragOver={(zdarzenie) => { zdarzenie.preventDefault(); if (!czyZajety) ustawCzyPrzeciagany(true) }}
               onDragLeave={(zdarzenie) => {
@@ -173,17 +178,17 @@ export default function WidokPoprawiaczaPrezentacji() {
             </div>
             {dane.prezentacja && <div className="poprawiacz-prezentacji__wybrany-plik" aria-live="polite">
               <strong>{dane.prezentacja.nazwa}</strong><span>{dane.prezentacja.rozmiar.toLocaleString('pl-PL')} B</span>
-              <button type="button" disabled={czyZajety} onClick={() => { wyslijAkcje({ typ: 'USUN_PLIK' }); ustawKopie(null); ustawRendery([]); wyslijAkcje({ typ: 'SLAJD', indeks: 0 }) }}>Usuń plik</button>
+              <button type="button" disabled={czyZajety} onClick={() => { wyslijAkcje({ typ: 'USUN_PLIK' }); ustawKopie(null); ustawRendery([]); wyslijAkcje({ typ: 'SLAJD', indeks: 0 }) }}><IkonaPoprawiacza typ="usun" />Usuń plik</button>
             </div>}
             <p className="narzedzia__opis">Przetwarzanie odbywa się lokalnie. Oryginalny plik na dysku pozostaje bez zmian.</p>
-            <button type="button" disabled={!dane.prezentacja || czyZajety} onClick={analizuj}>Analizuj prezentację</button>
+            <button type="button" className="poprawiacz-przycisk--glowny" disabled={!dane.prezentacja || czyZajety} onClick={analizuj}><IkonaPoprawiacza typ="analiza" />Analizuj prezentację</button>
           </section>
           {dane.analiza && <PanelAnalizy analiza={dane.analiza} operacje={operacje} ustawOperacje={ustawOperacje}
             czyZajety={czyZajety} otworzSlajd={(numer) => wyslijAkcje({ typ: 'SLAJD', indeks: numer - 1 })} potwierdzPoprawki={() => ustawCzyPotwierdzenie(true)} />}
           {dane.raport && <section className="narzedzia__panel" aria-label="Raport poprawek" role="status">
-            <h2>Gotowe</h2><p>Usunięto: {dane.raport.paski} pasków; {dane.raport.numery} numerów.</p>
+            <NaglowekPanelu id="poprawiacz-gotowe" ikona="gotowe" tytul="Gotowe" /><p>Usunięto: {dane.raport.paski} pasków; {dane.raport.numery} numerów.</p>
             <p>Zmodyfikowano: {dane.raport.slajdy.length} slajdów. Ponowna analiza potwierdziła liczbę usuniętych elementów.</p>
-            {kopia && <button type="button" onClick={() => pobierzKopiePptx(kopia.plik, kopia.nazwa)}>Pobierz poprawioną kopię PPTX</button>}
+            {kopia && <button type="button" className="poprawiacz-przycisk--glowny" onClick={() => pobierzKopiePptx(kopia.plik, kopia.nazwa)}><IkonaPoprawiacza typ="pobierz" />Pobierz poprawioną kopię PPTX</button>}
             <p className="narzedzia__opis">Dalsze przygotowanie materiałów jest dostępne w panelu Eksport i druk.</p>
           </section>}
           <PanelPrzygotowania key={dane.model ? dane.prezentacja?.nazwa : 'okladka'} model={dane.model} czyZajety={czyZajety} ustawZajety={ustawCzyPrzygotowanie}
