@@ -1015,7 +1015,7 @@ export default function WidokNowychSzczegolowOrganizacyjnych({ otworzDokument }:
                     wartosc={grupa.rodzajGodzin}
                     ustawWartosc={(wartosc) => generator.aktualizujGrupe(grupa.id, (obecna) => ({ ...obecna, rodzajGodzin: wartosc as typeof obecna.rodzajGodzin }), `grupy.${indeks}.rodzajGodzin`)}
                   />
-                  <PoleTekstowe
+                  <PoleTekstoweWielowierszowe
                     etykieta="Niestandardowa formuła godzin / opis harmonogramu"
                     pole={`grupy.${indeks}.nazwaNiestandardowychGodzin`}
                     statusyPol={generator.statusyPol}

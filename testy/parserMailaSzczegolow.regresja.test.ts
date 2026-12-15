@@ -989,7 +989,7 @@ test('mail stacjonarny: płatność przed szkoleniem daje 0 dni i notatkę dla o
 
 test('mail stacjonarny: harmonogram z przerwami trafia do opisu harmonogramu grupy', () => {
   const wynik = parsujMailaSzczegolow(mailDomDevelopment, kartotekiOpiekunow)
-  assert.equal(wynik.pierwszaGrupa.nazwaNiestandardowychGodzin, '10:00–15:00; przerwy: 11:30 (15 min), 13:15 (15 min)')
+  assert.equal(wynik.pierwszaGrupa.nazwaNiestandardowychGodzin, 'Godz. 10:00 – rozpoczęcie szkolenia\nGodz. 11:30 – przerwa kawowa (15 minut)\nGodz. 13:15 – przerwa kawowa (15 minut)\nGodz. 15:00 – zakończenie szkolenia')
 })
 
 test('mail stacjonarny: ogólna ramka o karach nie włącza kar w harmonogramie', () => {
@@ -1026,7 +1026,7 @@ test('mail online: telefon samodzielnie w linii pod nazwiskiem i pewny dwudniowy
   assert.equal(wynik.pierwszaGrupa.dataOd, '2026-12-17')
   assert.equal(wynik.pierwszaGrupa.dataDo, '2026-12-18')
   assert.ok(!wynik.polaNiepewne.includes('grupy.0.dataOd'))
-  assert.equal(wynik.pierwszaGrupa.nazwaNiestandardowychGodzin, '08:30–13:30; przerwy: 10:00 (15 min), 11:45 (15 min)')
+  assert.equal(wynik.pierwszaGrupa.nazwaNiestandardowychGodzin, 'Godz. 08:30 - rozpoczęcie szkolenia\nGodz. 10:00 - przerwa kawowa (15 minut)\nGodz. 11:45 - przerwa kawowa (15 minut)\nGodz. 13:30 - zakończenie szkolenia')
 })
 
 test('import maila online przenosi przełączniki Druk/Online do formularza i ich status', () => {
@@ -1053,7 +1053,16 @@ for (const [zapis, oczekiwane] of [
 }
 
 test('opis harmonogramu dnia wymaga godziny rozpoczęcia i zakończenia', () => {
-  assert.equal(opiszHarmonogramDnia(['Godz. 09:00 – rozpoczęcie szkolenia', 'Godz. 12:00 – przerwa obiadowa (30 minut)', 'Godz. 15:00 – zakończenie szkolenia', '', 'Program szkolenia:']), '09:00–15:00; przerwy: 12:00 (30 min)')
+  assert.equal(opiszHarmonogramDnia(['Godz. 09:00 – rozpoczęcie szkolenia', 'Godz. 12:00 – przerwa obiadowa (30 minut)', 'Godz. 15:00 – zakończenie szkolenia', '', 'Program szkolenia:']), 'Godz. 09:00 – rozpoczęcie szkolenia\nGodz. 12:00 – przerwa obiadowa (30 minut)\nGodz. 15:00 – zakończenie szkolenia')
   assert.equal(opiszHarmonogramDnia(['Godz. 09:00 – rozpoczęcie szkolenia', 'Godz. 12:00 – przerwa']), '')
   assert.equal(opiszHarmonogramDnia([]), '')
 })
+
+for (const [nazwa, mail] of [['stacjonarny', mailDomDevelopment], ['online', mailKssOnline]] as const) {
+  test(`mail ${nazwa}: program szkolenia nie zawiera stopki opiekuna`, () => {
+    const program = parsujMailaSzczegolow(mail, kartotekiOpiekunow).daneFormularza.programSzkolenia ?? ''
+    assert.ok(program.length > 0)
+    assert.doesNotMatch(program, /dodatkowych pytań|pozostajemy do dyspozycji|Z pozdrowieniami/)
+    assert.doesNotMatch(program, /(?:^|\n)\s*-{2,}\s*$/)
+  })
+}

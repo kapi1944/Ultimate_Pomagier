@@ -996,7 +996,7 @@ export function parsujMailaSzczegolow(tresc: string, kartoteki: KartotekiImportu
   const indeksProgramu = wierszeOryginalne.findIndex((wiersz) => /^\s*(?:[-*•–—]\s*)?program szkolenia\s*:/i.test(wiersz.replace(/\*\*|__/g, '')))
   if (indeksProgramu >= 0) {
     const program = [wierszeOryginalne[indeksProgramu].replace(/\*\*|__/g, '').replace(/^[^:]*:\s*/, ''), ...wierszeOryginalne.slice(indeksProgramu + 1)]
-    const koniecProgramu = program.findIndex((wiersz) => /^\s*(?:--|Z pozdrowieniami|Pozdrawiam)\s*$/i.test(wiersz))
+    const koniecProgramu = program.findIndex((wiersz) => /^\s*(?:-{2,}|Z pozdrowieniami|Pozdrawiam|Stopka\b.*|W przypadku (?:dodatkowych )?pytań\b.*)\s*$/i.test(wiersz))
     const trescProgramu = (koniecProgramu < 0 ? program : program.slice(0, koniecProgramu)).join('\n').trim()
     if (trescProgramu) {
       daneFormularza.programSzkolenia = trescProgramu

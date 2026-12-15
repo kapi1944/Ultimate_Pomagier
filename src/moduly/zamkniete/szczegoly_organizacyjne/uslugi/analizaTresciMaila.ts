@@ -103,30 +103,28 @@ export function parsujLiczbeUczestnikowZPrzyblizeniem(wartosc: string): { liczba
   return liczba === undefined ? undefined : { liczba, przyblizenie: maksimum ? 'maksimum' : 'minimum' }
 }
 
-// Zamienia blok „Godz. 10:00 – rozpoczęcie / Godz. 11:30 – przerwa kawowa (15 minut) / Godz. 15:00 – zakończenie”
-// na zwięzły opis „10:00–15:00; przerwy: 11:30 (15 min)”. Bez godziny rozpoczęcia i zakończenia zwraca pusty tekst.
+// Przepisuje blok „Godz. 10:00 – rozpoczęcie / Godz. 11:30 – przerwa kawowa (15 minut) / Godz. 15:00 – zakończenie”
+// z zachowaniem oryginalnego układu (jeden wiersz na punkt harmonogramu). Bez godziny rozpoczęcia i zakończenia zwraca pusty tekst.
 export function opiszHarmonogramDnia(wiersze: readonly string[]) {
-  let poczatek = ''
-  let koniec = ''
+  let czyPoczatek = false
+  let czyKoniec = false
   let czyWBlokuGodzin = false
-  const przerwy: string[] = []
+  const wierszeBloku: string[] = []
   for (const wiersz of wiersze) {
-    const dopasowanie = wiersz.trim().match(/^godz\.?\s*(\d{1,2}:\d{2})\s*[-–—]\s*(.+)$/i)
+    const przyciety = wiersz.trim()
+    const dopasowanie = przyciety.match(/^godz\.?\s*\d{1,2}:\d{2}\s*[-–—]\s*(.+)$/i)
     if (!dopasowanie) {
-      if (czyWBlokuGodzin && wiersz.trim()) break
+      if (czyWBlokuGodzin && przyciety) break
       continue
     }
     czyWBlokuGodzin = true
-    const opis = normalizujTekst(dopasowanie[2])
-    if (/rozpocz/.test(opis)) poczatek ||= dopasowanie[1]
-    else if (/zakoncz/.test(opis)) koniec = dopasowanie[1]
-    else if (/przerw/.test(opis)) {
-      const minuty = opis.match(/(\d+)\s*min/)?.[1]
-      przerwy.push(minuty ? `${dopasowanie[1]} (${minuty} min)` : dopasowanie[1])
-    }
+    const opis = normalizujTekst(dopasowanie[1])
+    if (/rozpocz/.test(opis)) czyPoczatek = true
+    else if (/zakoncz/.test(opis)) czyKoniec = true
+    wierszeBloku.push(przyciety.replace(/\s+/g, ' '))
   }
-  if (!poczatek || !koniec) return ''
-  return `${poczatek}–${koniec}${przerwy.length ? `; przerwy: ${przerwy.join(', ')}` : ''}`
+  if (!czyPoczatek || !czyKoniec) return ''
+  return wierszeBloku.join('\n')
 }
 
 export function parsujGodzinySzkolenia(wartosc: string) {
