@@ -43,3 +43,13 @@ dist-ssr
 # graphify: w repozytorium trzymamy tylko graf; cache i pliki pomocnicze zostają lokalnie
 graphify-out/*
 !graphify-out/graph.json
+
+# Sekrety i pliki tymczasowe
+.env
+.env.*
+!.env.example
+!.env.demonstracyjny
+*.pem
+*.p12
+*.pfx
+tmp/
